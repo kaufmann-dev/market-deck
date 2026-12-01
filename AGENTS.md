@@ -24,7 +24,8 @@ Frontend (Vite dev server proxies `/api` → `localhost:8000`):
 ```bash
 cd frontend && npm install && npm run dev
 ```
-For a production-like run, `npm run build` then open the uvicorn port (8000) directly.
+Register `http://localhost:5173/api/auth/callback` and `http://localhost:5173/api/auth/logged-out` with the development OIDC client.
+For a production-like run, `npm run build`, change `MARKETDECK_PUBLIC_URL` and both registered URLs to `http://localhost:8000`, then open the uvicorn port (8000) directly.
 
 ## Agent tooling
 - Project-local skills installed under `.agents/skills/`: `svelte-code-writer`, `svelte-core-bestpractices`, and `postgresql-table-design`.
@@ -38,6 +39,19 @@ Required: `DATABASE_URL`, `MARKETDECK_PUBLIC_URL`, `MARKETDECK_OIDC_ISSUER_URL`,
 Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DELAY` (2), `MARKETDECK_PRICE_CACHE_TTL_SECONDS` (3600), `MARKETDECK_STOCK_CHART_CACHE_TTL_SECONDS` (900), `MARKETDECK_FUNDAMENTALS_CACHE_TTL_SECONDS` (21600), `MARKETDECK_NEWS_CACHE_TTL_SECONDS` (900), `MARKETDECK_SEARCH_CACHE_TTL_SECONDS` (3600), `MARKETDECK_STATIC_DIR` (defaults to `frontend/dist`), `PORT` (8000).
 `DATABASE_URL` accepts `postgres://` / `postgresql://` and is normalized to `postgresql+psycopg2://` in `config.py`.
 
+`MARKETDECK_PUBLIC_URL` is an origin without a path. It and the issuer URL must use HTTPS except on `localhost`, `127.0.0.1`, or `::1`.
+
+## Auth & API access
+- Admins sign in through OIDC Authorization Code + PKCE S256; the provider's access policy is the only admission control. `POST /api/auth/demo-login` starts an anonymous read-only session; write endpoints return `403` for it.
+- Sessions are opaque and server-side in the HttpOnly `marketdeck_session` cookie, with a 24-hour sliding idle timeout and a seven-day absolute lifetime. State-changing requests require `Origin` to equal `MARKETDECK_PUBLIC_URL`.
+- Keep these access levels when adding routes:
+
+| Access        | Routes                                                                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Public        | `/api/auth/demo-info` (health check), `/login`, `/callback`, `/demo-login`, `/logged-out`                             |
+| Admin or demo | `/api/auth/me`, `/api/auth/logout`, `/api/init`, reading settings, metrics, search, and stock data                    |
+| Admin only    | Changing settings, lists, tickers, and tags; `DELETE /api/prices/cache` (clears the price cache and failure cooldown) |
+
 ## Database & migrations
 - **Alembic** owns the schema (`backend/alembic/versions/`). `app/migrate.py` runs on startup: upgrades if already Alembic-managed; **stamps `0001` then upgrades** a legacy pre-Alembic DB (detected by an existing `watchlists` table with no `alembic_version`); runs all migrations on a fresh DB.
 - New schema change: edit `app/models.py`, then `cd backend && alembic revision --autogenerate -m "..."`, review the generated file, commit it.
@@ -45,7 +59,7 @@ Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DEL
 
 ## Metrics / business logic
 - All FX conversion and return math lives server-side in `app/services/metrics.py` (pure functions, injectable `today`). It is a faithful port of the old client math — see the module docstring for the two preserved quirks (JS-style month rollover, USX cents). `GET /api/lists/{slug}/metrics?base=CUR` returns computed lookbacks/monthly/currentPrice; the frontend only ranks (`src/lib/scoring.ts`) and renders.
-- Price fetching (`app/services/yahoo.py`) uses parallel Yahoo chart-JSON requests; results cache in PostgreSQL per account+ticker, and permanently unresolved tickers enter a short in-process cooldown (`app/services/price_cache.py`). Both caches are per-process (single-instance). `slowapi` rate-limits the metrics endpoint (`120/minute`).
+- Price fetching (`app/services/yahoo.py`) uses parallel Yahoo chart-JSON requests; results cache in PostgreSQL per access mode (all admins share one cache, all demo sessions another) and ticker, and permanently unresolved tickers enter a short in-process cooldown (`app/services/price_cache.py`); transient chart errors do not. `slowapi` limits the metrics, search, and stock endpoints to `120/minute`. Cooldown and rate limits are per-process: run a single instance, or move both to a shared backend.
 - Single-stock data uses `GET /api/search`, `GET /api/stocks/{symbol}`, `/chart`, `/news`, and `/financials`. Chart/search/news are auth-free Yahoo surfaces; the overview's fundamentals (profile/keyStats/financialData) come from crumb/cookie-gated quoteSummary and degrade to `fundamentalsAvailable:false` when crumb auth fails. `/financials` builds full income/balance/cash-flow statements from the crumb-gated `fundamentals-timeseries` endpoint (`yahoo.fetch_fundamentals_timeseries`) — the quoteSummary `*History` modules no longer return detailed line items — and degrades to `financialsAvailable:false`. Both paths authenticate via `app/services/yahoo_auth.py`.
 - `app/services/technicals.py` is pure indicator math over OHLCV. Global stock/search/news/fundamental JSON payloads cache in `yahoo_cache` via `app/services/stock_cache.py`; this cache is account-agnostic and separate from `price_cache`.
 
@@ -74,4 +88,5 @@ Tests need a container runtime for testcontainers; set `TEST_DATABASE_URL` to po
 
 ## Deployment
 - `railpack.json`: Railpack detects Python from `requirements.txt`; `packages.node` adds Node for the build step, which runs the frontend build; start runs `app.migrate` then uvicorn.
+- Keep sign-in settings, environment variables, and Coolify settings together in the single `## Coolify Deployment` README section. Keep the README short and user-facing; implementation details belong in this file.
 - Coolify: port 8000, health check `/api/auth/demo-info`. Migrations run automatically on start. Do not point `DATABASE_URL` at `localhost` inside Coolify — use the internal PostgreSQL service hostname.
