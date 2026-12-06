@@ -75,7 +75,7 @@ body {
   background-attachment: fixed;
   color: var(--text-primary);
   display: flex;
-  min-height: 100vh;
+  min-height: 100svh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -85,7 +85,7 @@ body {
 #app {
   display: flex;
   width: 100%;
-  min-height: 100vh;
+  min-height: 100svh;
 }
 
 .auth-pending .sidebar,
@@ -97,7 +97,7 @@ body {
 
 .login-view {
   width: 100vw;
-  min-height: 100vh;
+  min-height: 100svh;
   display: flex;
   flex-direction: column;
   align-items: center;
