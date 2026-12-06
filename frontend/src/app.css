@@ -282,7 +282,7 @@ button .icon,
 /* ─── Sidebar ─── */
 .sidebar {
   width: 240px;
-  height: 100vh;
+  height: 100svh;
   position: sticky;
   top: 0;
   background: var(--bg-surface);
@@ -1875,7 +1875,7 @@ body:has(.editor-overlay-root) .mobile-nav-toggle {
     right: 0;
     left: auto;
     width: 280px;
-    height: 100vh;
+    height: 100dvh;
     min-height: unset;
     z-index: 1050;
     backdrop-filter: var(--blur-glass);
