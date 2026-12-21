@@ -117,8 +117,7 @@
       {:else}
         {#each quotes as quote, index (quote.symbol)}
           <button
-            class="search-result"
-            class:active={index === activeIndex}
+            class={["search-result", { active: index === activeIndex }]}
             role="option"
             aria-selected={index === activeIndex}
             onmouseenter={() => (activeIndex = index)}

@@ -68,7 +68,7 @@
 
 <div class="tag-color-grid">
   {#each Object.entries(app.lists) as [slug, list] (slug)}
-    {@const tags = sortedTags(list)}
+    {const tags = $derived(sortedTags(list))}
     <section class="tag-list-panel">
       <div class="tag-list-header">
         <div>

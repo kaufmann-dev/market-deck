@@ -27,7 +27,7 @@
     </thead>
     <tbody>
       {#each rows as row (row.id)}
-        <tr class="hm-row clickable-row" class:row-buy={isBuy(row)} onclick={() => app.openStock(row.ticker)}>
+        <tr class={["hm-row clickable-row", { "row-buy": isBuy(row) }]} onclick={() => app.openStock(row.ticker)}>
           <td class="hm-name-cell">
             <div class="cell-name">
               <div>

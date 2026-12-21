@@ -151,8 +151,7 @@
       <div class="editor-header-actions">
         <button
           onclick={saveAll}
-          class="editor-save-btn"
-          class:is-dirty={dirtyCount > 0}
+          class={["editor-save-btn", { "is-dirty": dirtyCount > 0 }]}
           disabled={saving || (dirtyCount === 0 && !savedFlash)}
         >
           {#if saving}

@@ -67,13 +67,13 @@ class Watchlist(Base):
     currency: Mapped[str] = mapped_column(Text, nullable=False, server_default="USD")
     show_tag: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
 
-    tickers: Mapped[list["Ticker"]] = relationship(
+    tickers: Mapped[list[Ticker]] = relationship(
         back_populates="watchlist",
         cascade="all, delete-orphan",
         passive_deletes=True,
         order_by="Ticker.sort_order",
     )
-    tags: Mapped[list["WatchlistTag"]] = relationship(
+    tags: Mapped[list[WatchlistTag]] = relationship(
         back_populates="watchlist",
         cascade="all, delete-orphan",
         passive_deletes=True,

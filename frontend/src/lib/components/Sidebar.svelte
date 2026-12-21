@@ -33,8 +33,8 @@
   }
 </script>
 
-<nav class="sidebar" class:open={mobileNavOpen}>
-  <button class="sidebar-home-btn" class:active={router.route.name === "home"} onclick={goHome}>
+<nav class={["sidebar", { open: mobileNavOpen }]}>
+  <button class={["sidebar-home-btn", { active: router.route.name === "home" }]} onclick={goHome}>
     Market Deck
   </button>
   <SearchBox onSelect={() => (mobileNavOpen = false)} />
@@ -42,8 +42,7 @@
     <div class="sidebar-section">{group.label}</div>
     {#each group.items as { slug, list } (slug)}
       <button
-        class="list-btn"
-        class:active={router.route.name === "list" && router.route.params.slug === slug}
+        class={["list-btn", { active: router.route.name === "list" && router.route.params.slug === slug }]}
         onclick={() => openList(slug)}
       >
         <span>{list.shortName}</span>

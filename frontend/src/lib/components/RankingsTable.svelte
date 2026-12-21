@@ -41,7 +41,7 @@
     </thead>
     <tbody>
       {#each rows as row (row.id)}
-        <tr class="clickable-row" class:row-buy={isBuy(row)} onclick={() => app.openStock(row.ticker)}>
+        <tr class={["clickable-row", { "row-buy": isBuy(row) }]} onclick={() => app.openStock(row.ticker)}>
           <td><span class="rb {rankClass(row)}">{row.rank}</span></td>
           <td><div class="cell-name"><span>{row.name}</span></div></td>
           <td>

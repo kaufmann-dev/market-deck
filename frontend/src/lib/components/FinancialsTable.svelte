@@ -65,7 +65,7 @@
         {#each rows as row, index (index)}
           <tr>
             {#each columns as column (column)}
-              <td class:mono={typeof row[column] === "number"}>{display(column, row[column])}</td>
+              <td class={{ mono: typeof row[column] === "number" }}>{display(column, row[column])}</td>
             {/each}
           </tr>
         {/each}

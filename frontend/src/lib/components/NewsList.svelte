@@ -12,8 +12,7 @@
   {:else}
     {#each news as item, index (`${item.link}-${index}`)}
       <a
-        class="news-item"
-        class:no-thumb={!item.thumbnail}
+        class={["news-item", { "no-thumb": !item.thumbnail }]}
         href={item.link}
         target="_blank"
         rel="noreferrer"
