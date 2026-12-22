@@ -6,8 +6,6 @@
 A dashboard for watchlists of stocks, funds, and commodities: every price and return in one
 currency, plus a detail page for every ticker. Market data comes from Yahoo Finance.
 
-![Overview with a map of all tickers, colored by return](frontend/public/preview.png)
-
 ## Features
 
 | Feature     | What you get                                                               |
@@ -18,6 +16,7 @@ currency, plus a detail page for every ticker. Market data comes from Yahoo Fina
 | Heatmap     | Returns per calendar month                                                 |
 | Currencies  | Everything converted into one of eight base currencies                     |
 | Stock pages | Chart, momentum, analyst targets, earnings, financial statements, and news |
+| AI access   | AI apps can read and edit the watchlists for you through MCP               |
 | Search      | `Ctrl`/`⌘` `K` or `/` finds your lists and tickers, and any Yahoo symbol   |
 | Sharing     | Every list and stock has its own link, such as `/stock/AAPL`               |
 
@@ -29,6 +28,15 @@ currency, plus a detail page for every ticker. Market data comes from Yahoo Fina
 | **Admin sign-in** | Also edit lists, tickers, and tags, set the base currency, and refresh prices |
 
 Sessions end after 24 hours without activity, and after 7 days at the latest.
+
+### Let an AI app edit the lists
+
+1. Sign in as admin and open **Connected apps** in the account menu.
+2. Add the URL shown there, which ends in `/mcp`, to your AI app as a remote MCP server.
+3. Sign in and choose **Allow** in the browser window that opens.
+
+The app can then create, change, and delete lists, tickers, and tags, and set the base currency.
+Revoke it on the same page at any time. Reload Market Deck to see its changes.
 
 ## Coolify Deployment
 

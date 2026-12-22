@@ -3,7 +3,7 @@
 Compact notes for AI agents working in this repo.
 
 ## Project shape
-- **Backend** (`backend/`): packaged FastAPI app (`app/`) on SQLAlchemy 2 + Alembic, PostgreSQL. Layered into `api/` routers, `services/`, `models.py`, `schemas.py`, `security.py`, `config.py` (pydantic-settings), `db.py`, `seed.py`, `migrate.py`.
+- **Backend** (`backend/`): packaged FastAPI app (`app/`) on SQLAlchemy 2 + Alembic, PostgreSQL. Layered into thin `api/` routers and `mcp_server/` tools over shared `services/`, `models.py`, `schemas.py`, `security.py`, `config.py` (pydantic-settings), `db.py`, `seed.py`, `migrate.py`.
 - **Frontend** (`frontend/`): Svelte 5 + Vite + TypeScript SPA. State in `src/lib/stores/*.svelte.ts` (runes), typed API client in `src/lib/api/`, components in `src/lib/components/`, pure return math in `src/lib/market.ts`, number and date formatting in `src/lib/format.ts`. Built to `frontend/dist/`, which the backend serves (SPA fallback + path-traversal guard in `app/main.py`).
 - Deployed as a single container via Coolify/Railpack. `.python-version` = 3.15, `.nvmrc` = 26; keep `packages.node` in `railpack.json` on the same major as `.nvmrc`.
 
@@ -20,7 +20,7 @@ export MARKETDECK_OIDC_CLIENT_SECRET="set-locally"
 export MARKETDECK_OIDC_STATE_SECRET="$(openssl rand -hex 32)"
 cd backend && python -m app.migrate && uvicorn app.main:app --reload
 ```
-Frontend (Vite dev server proxies `/api` → `localhost:8000`):
+Frontend (Vite dev server proxies `/api`, `/mcp`, and the OAuth paths → `localhost:8000`):
 ```bash
 cd frontend && npm install && npm run dev
 ```
@@ -46,11 +46,20 @@ Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DEL
 - Sessions are opaque and server-side in the HttpOnly `marketdeck_session` cookie, with a 24-hour sliding idle timeout and a seven-day absolute lifetime. State-changing requests require `Origin` to equal `MARKETDECK_PUBLIC_URL`.
 - Keep these access levels when adding routes:
 
-| Access        | Routes                                                                                                                |
-| ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Public        | `/api/auth/demo-info` (health check), `/login`, `/callback`, `/demo-login`, `/logged-out`                             |
-| Admin or demo | `/api/auth/me`, `/api/auth/logout`, `/api/init`, metrics, search, and stock data                                      |
-| Admin only    | Changing settings, lists, tickers, and tags; `DELETE /api/prices/cache` (clears the price cache and failure cooldown) |
+| Access        | Routes                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Public        | `/api/auth/demo-info` (health check), `/login`, `/callback`, `/demo-login`, `/logged-out`; `/authorize`, `/token`, `/register`, `/revoke`, `/.well-known/oauth-*`  |
+| MCP token     | `/mcp`; a session cookie does not count                                                                                                                            |
+| Admin or demo | `/api/auth/me`, `/api/auth/logout`, `/api/init`, metrics, search, and stock data                                                                                   |
+| Admin only    | Changing settings, lists, tickers, and tags; `DELETE /api/prices/cache` (clears the price cache and failure cooldown); `/api/oauth/*` (consent and connected apps) |
+
+## MCP server
+- `/mcp` is a stateless Streamable HTTP endpoint of the `mcp` SDK (2.x), and the app is its OAuth authorization server. Humans sign in through OIDC; `/api/auth/login?return_to=` brings them back, and accepts only the consent page.
+- Tools (`app/mcp_server/tools.py`) are thin adapters over `app/services/`. Put rules in the service, raise `ServiceError(status, message)`, and both the web API and the tools report it.
+- Declare a tool with `@tool(title, scope, ...)`. Its scope decides who sees it and is enforced on every call; `deck:read` and `deck:write` are described in `scopes.py`.
+- Access tokens (15 minutes) and refresh tokens (rotating, 30 days) are random strings of which only hashes are stored. Revoking deletes them, so access ends with the next request.
+- Clients register themselves. `_check_redirect_uri` rejects schemes that would run code, because the consent page navigates to the redirect URI.
+- Changes made through MCP appear in open pages after a reload.
 
 ## Database & migrations
 - **Alembic** owns the schema (`backend/alembic/versions/`). `app/migrate.py` runs on startup: upgrades if already Alembic-managed; **stamps `0001` then upgrades** a legacy pre-Alembic DB (detected by an existing `watchlists` table with no `alembic_version`); runs all migrations on a fresh DB.
@@ -59,7 +68,7 @@ Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DEL
 
 ## Lists and tickers
 - `POST /api/lists/{slug}/tickers` takes only a symbol and an optional tag; name and currency come from Yahoo. Slugs are generated by the server. A tag is created on first use, and deleting it untags its tickers.
-- Tags are stored in capitals; show them with `tagLabel`.
+- Tags and categories are stored in capitals; show them with `tagLabel`. A tag color is set as one `#rrggbb` value (`PUT /api/lists/{slug}/tags/{tag}`), from which the server derives the stored set.
 
 ## Metrics / business logic
 - All FX conversion and return math lives server-side in `app/services/metrics.py` (pure functions, injectable `today`). `GET /api/lists/{slug}/metrics?base=CUR` returns, per ticker, the returns for `1D 1W 1M 3M 6M YTD 12M`, twelve calendar months, and a `trend` of closes on the shared `axis` dates. The frontend only ranks, averages, and renders.
@@ -77,8 +86,9 @@ Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DEL
 - Navigate with plain `<a href>`; a window click handler in `router.svelte.ts` turns internal links into client navigation. Use `router.navigate` only where there is no link.
 - `deck.svelte.ts` holds the lists, their metrics, and the shared period and base currency. Everything else that is only fetched uses `resource(url)` from `resource.svelte.ts`.
 - `src/app.css` holds tokens, base styles, and shared primitives (`.panel`, `.button`, `.segments`, `.input`, `.tag`); everything else is scoped in its component. DESIGN.md is the source of truth for visual rules.
-- Return colors come from `returnColor` and text on them from `inkOn`; never write a gain or loss without its sign.
-- `public/preview.png` (1440×900, sign-in page and README) and `public/og.png` (1200×630) are screenshots of the overview. Retake them when it changes visibly.
+- Return colors come from `returnColor`, dark enough for light text at every step; never write a gain or loss without its sign.
+- `public/og.png` (1200×630) is the link preview, a screenshot of the overview as demo. Retake it when the overview changes visibly. Keep screenshots out of the README and the sign-in page.
+- The top bar and `main` share `.page`, which keeps their edges aligned.
 
 ## Svelte implementation patterns
 - Treat this as a Svelte 5 project. Use runes, snippets, and fine-grained reactivity.

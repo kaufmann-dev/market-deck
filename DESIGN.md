@@ -10,6 +10,7 @@ colors:
   surface: "#0a1316"
   surface-raised: "#0d171b"
   surface-hover: "#10201f"
+  surface-head: "#101d20"
   on-surface: "#eef7f5"
   on-surface-variant: "#9fb0b1"
   on-surface-faint: "#74878a"
@@ -19,8 +20,8 @@ colors:
   negative: "#ff7a68"
   warning: "#f2b84b"
   map-neutral: "#28353a"
-  map-positive-strong: "#4ed69c"
-  map-negative-strong: "#f87464"
+  map-positive-strong: "#12825e"
+  map-negative-strong: "#be3a36"
   series-1: "#12b88f"
   series-2: "#d98a1f"
   series-3: "#5b8def"
@@ -52,10 +53,9 @@ typography:
     lineHeight: 1.5
   label-sm:
     fontFamily: Inter
-    fontSize: 11px
+    fontSize: 12px
     fontWeight: 500
     lineHeight: 16px
-    letterSpacing: 0.09em
   data-md:
     fontFamily: JetBrains Mono
     fontSize: 13px
@@ -98,7 +98,10 @@ components:
     backgroundColor: "{colors.background}"
     textColor: "{colors.on-surface}"
     rounded: "{rounded.sm}"
-    height: 38px
+    height: 36px
+  table-head:
+    backgroundColor: "{colors.surface-head}"
+    textColor: "{colors.on-surface-variant}"
   table-row-hover:
     backgroundColor: "{colors.surface-hover}"
     textColor: "{colors.on-surface}"
@@ -117,27 +120,30 @@ needs hovering before it says anything, does not belong here, however good it lo
 
 - **Brand:** the logo gradient from `{colors.primary}` to `{colors.secondary}` fills the one
   selected or primary control in a group. It never fills surfaces.
-- **Surfaces:** blue-green near-black. A faint violet and teal wash in two corners of the page keeps
-  `{colors.background}` from looking flat.
+- **Surfaces:** blue-green near-black. A faint teal wash at the top and in the lower left
+  corner keeps `{colors.background}` from looking flat.
 - **Gains and losses:** `{colors.positive}` and `{colors.negative}`, always with a plus or minus sign,
   because color alone does not reach everyone.
 - **Map and heatmap:** a diverging ramp from `{colors.map-negative-strong}` through
   `{colors.map-neutral}` to `{colors.map-positive-strong}`. The 90th percentile of the shown returns
-  gets the full color, so one outlier does not fade the rest. Text on it is dark or light, whichever
-  contrasts more. A legend states the scale.
+  gets the full color, so one outlier does not fade the rest. Every step is dark enough for
+  `{colors.on-surface}`, so all tiles share one text color. A legend states the scale.
 - **Compared series:** `{colors.series-1}` to `{colors.series-5}` in this order. They are checked for
   color blindness on the dark surface; averages and benchmarks are dashed and gray.
 
 ## Typography
 
 Inter for text and large figures, JetBrains Mono with tabular digits for numbers that line up in
-columns. `{typography.display}` is for the one number that sums up a page. `{typography.label-sm}` in
-capitals labels single values; headings and controls use sentence case.
+columns. `{typography.display}` is for the one number that sums up a page, `{typography.headline-lg}` for
+every page title. `{typography.label-sm}` labels single values and groups. Everything is in sentence
+case.
 
 ## Layout & Spacing
 
-- Sidebar of 232px with every list, its average return, and its share of rising tickers; top bar of
-  56px with search, base currency, and session. Content is at most 1680px wide.
+- The sidebar of 232px runs the full height: brand, then every list with its average return and its
+  share of rising tickers. The top bar of 56px beside it holds search, base currency, and the account
+  menu, and shares its left and right edge with the content, which is at most 2400px wide.
+- In a row of values, labels sit on one line and values on the next.
 - Order content by usefulness: summary, map or leaders, then the full table.
 - Below 900px the sidebar becomes a drawer. Wide tables scroll inside their panel with the name
   column fixed, and the ranked column stays visible without scrolling.
@@ -162,6 +168,9 @@ it off.
 
 - **Market map:** one tile per ticker with name and return, best first, grouped by list or tag. Tiles
   have equal size so that every name stays readable. Each is a link; the title adds price and dates.
+- **Controls:** buttons, inputs, search, and menus are 36px high with the same border and surface.
+- **Account menu:** who is signed in, connected apps, and sign-out.
+- **Leaders:** rank, name, and return beside the trend of the period.
 - **Segments:** joined buttons for a choice of one, with the pressed state exposed to assistive
   technology.
 - **Rankings table:** all periods side by side. The period header ranks the table; its column shows a
