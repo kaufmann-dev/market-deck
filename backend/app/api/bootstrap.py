@@ -1,19 +1,14 @@
 """App bootstrap (/api/init) and settings endpoints."""
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from ..db import get_session
-from ..models import Setting, Watchlist
 from ..schemas import CurrentUser, SettingUpdate
 from ..security import get_current_user, require_admin
+from ..services.lists import all_watchlists
+from ..services.settings import all_settings, save_setting
 
 router = APIRouter(prefix="/api")
-
-
-def _settings_map(session: Session) -> dict[str, str]:
-    return {row.key: row.value for row in session.scalars(select(Setting))}
 
 
 @router.get("/init")
@@ -21,12 +16,6 @@ def api_init(
     current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    watchlists = session.scalars(
-        select(Watchlist)
-        .options(selectinload(Watchlist.tags), selectinload(Watchlist.tickers))
-        .order_by(Watchlist.id)
-    ).all()
-
     lists = {
         wl.slug: {
             "id": wl.id,
@@ -44,9 +33,9 @@ def api_init(
                 for t in wl.tickers
             ],
         }
-        for wl in watchlists
+        for wl in all_watchlists(session)
     }
-    return {"settings": _settings_map(session), "lists": lists}
+    return {"settings": all_settings(session), "lists": lists}
 
 
 @router.put("/settings/{key}")
@@ -56,9 +45,5 @@ def update_setting(
     current_user: CurrentUser = Depends(require_admin),
     session: Session = Depends(get_session),
 ):
-    stmt = pg_insert(Setting).values(key=key, value=body.value)
-    session.execute(
-        stmt.on_conflict_do_update(index_elements=["key"], set_={"value": stmt.excluded.value})
-    )
-    session.commit()
+    save_setting(session, key, body.value)
     return {"key": key, "value": body.value}

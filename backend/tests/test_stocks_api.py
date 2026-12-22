@@ -230,8 +230,7 @@ def test_search_upstream_failure_is_not_cached(client, admin_headers):
         first = client.get("/api/search?q=AAPL", headers=admin_headers)
         second = client.get("/api/search?q=AAPL", headers=admin_headers)
 
-    assert first.status_code == 200
-    assert first.json() == {"quotes": []}
+    assert first.status_code == 502
     assert second.status_code == 200
     assert second.json()["quotes"][0]["symbol"] == "AAPL"
     assert search_route.call_count == 2

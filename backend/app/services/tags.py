@@ -22,3 +22,9 @@ def tag_color_defaults(tag: str) -> dict[str, str]:
         return _COLORS[name]
     choices = [colors for known, colors in _COLORS.items() if known != "OTHER"]
     return choices[crc32(name.encode()) % len(choices)]
+
+
+def tag_colors(color: str) -> dict[str, str]:
+    """The stored color set for one #rrggbb color."""
+    rgb = ", ".join(str(channel) for channel in bytes.fromhex(color.removeprefix("#")))
+    return {"bg": f"rgba({rgb}, 0.1)", "text": color, "border": f"rgba({rgb}, 0.3)"}

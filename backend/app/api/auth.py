@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from ..config import APP_SESSION_COOKIE, get_settings
+from ..config import APP_SESSION_COOKIE, CONSENT_PATH, get_settings
 from ..db import get_session
 from ..oidc import callback_url, get_oidc_client, post_logout_url
 from ..schemas import CurrentUser
@@ -37,7 +37,12 @@ def demo_info(session: Session = Depends(get_session)):
 
 
 @router.get("/login")
-async def login(request: Request):
+async def login(request: Request, return_to: str = ""):
+    # Only an MCP client's pending consent is worth returning to; anything else goes home.
+    if return_to.startswith(f"{CONSENT_PATH}?"):
+        request.session["return_to"] = return_to
+    else:
+        request.session.pop("return_to", None)
     return await get_oidc_client().authorize_redirect(request, callback_url())
 
 
@@ -78,8 +83,9 @@ async def callback(request: Request, session: Session = Depends(get_session)):
         id_token=id_token,
         replace_token=request.cookies.get(APP_SESSION_COOKIE),
     )
+    return_to = request.session.get("return_to", "/")
     request.session.clear()
-    response = RedirectResponse(f"{get_settings().public_url}/", status_code=303)
+    response = RedirectResponse(f"{get_settings().public_url}{return_to}", status_code=303)
     set_session_cookie(response, raw_token)
     return response
 

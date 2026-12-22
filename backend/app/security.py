@@ -164,7 +164,11 @@ def _resolve_current_user(
         auth_session.last_seen_at = now
         session.commit()
 
-    return CurrentUser(role=auth_session.role, display_name=auth_session.display_name)
+    return CurrentUser(
+        role=auth_session.role,
+        subject=auth_session.subject,
+        display_name=auth_session.display_name,
+    )
 
 
 def get_current_user(

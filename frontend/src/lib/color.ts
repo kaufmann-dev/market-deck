@@ -35,9 +35,3 @@ export function inkOn(color: Rgb): string {
 export function tagColor(list: ListInfo, tag: string): string {
   return list.tags.find((item) => item.tag === tag)?.text ?? "#93a5a6";
 }
-
-/** The color set the API stores for a tag, from one hex color. */
-export function tagColors(hex: string): { bg: string; text: string; border: string } {
-  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ");
-  return { bg: `rgba(${rgb}, 0.1)`, text: hex, border: `rgba(${rgb}, 0.3)` };
-}

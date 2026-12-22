@@ -2,7 +2,6 @@
   import { Plus, Trash2 } from "@lucide/svelte";
   import { apiJson, del, postJson, putJson } from "../api/client";
   import type { SearchQuote, TickerItem } from "../api/types";
-  import { tagColors } from "../color";
   import { deck } from "../stores/deck.svelte";
   import { listPath, router } from "../stores/router.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
@@ -244,8 +243,8 @@
                 value={tag.text.startsWith("#") ? tag.text : "#77e29f"}
                 aria-label="Color of {tag.tag}"
                 onchange={(event) => {
-                  const colors = tagColors(event.currentTarget.value);
-                  void change(() => putJson(tagUrl(tag.tag), colors), `Color of ${tag.tag} saved.`);
+                  const color = event.currentTarget.value;
+                  void change(() => putJson(tagUrl(tag.tag), { color }), `Color of ${tag.tag} saved.`);
                 }}
               />
               <span>{tag.tag}</span>

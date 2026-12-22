@@ -4,8 +4,11 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [svelte()],
   server: {
-    proxy: {
-      "/api": "http://localhost:8000",
-    },
+    proxy: Object.fromEntries(
+      ["/api", "/mcp", "/.well-known", "/authorize", "/token", "/register", "/revoke"].map((path) => [
+        path,
+        "http://localhost:8000",
+      ]),
+    ),
   },
 });

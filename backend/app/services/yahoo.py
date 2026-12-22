@@ -284,10 +284,12 @@ def _search(params: dict[str, Any]) -> dict | None:
 
 
 def search_symbols(query: str) -> dict | None:
+    """Matching symbols, or None if Yahoo did not answer."""
     payload = _search({"q": query, "quotesCount": 8, "newsCount": 0, "enableFuzzyQuery": "false"})
-    quotes = [_normalize_quote(item) for item in (payload or {}).get("quotes") or []]
-    quotes = [item for item in quotes if item["symbol"]]
-    return {"quotes": quotes} if quotes else None
+    if payload is None:
+        return None
+    quotes = [_normalize_quote(item) for item in payload.get("quotes") or []]
+    return {"quotes": [item for item in quotes if item["symbol"]]}
 
 
 def fetch_news(query: str) -> dict | None:

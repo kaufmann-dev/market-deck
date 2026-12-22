@@ -11,6 +11,7 @@ REPO_ROOT = BACKEND_DIR.parent
 
 APP_SESSION_COOKIE = "marketdeck_session"
 OIDC_FLOW_COOKIE = "marketdeck_oidc_flow"
+CONSENT_PATH = "/oauth/consent"
 SESSION_IDLE_SECONDS = 24 * 60 * 60
 SESSION_ABSOLUTE_SECONDS = 7 * 24 * 60 * 60
 

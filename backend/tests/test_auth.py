@@ -148,6 +148,25 @@ def test_oidc_callback_creates_admin_session_for_any_admitted_identity(client, m
     assert not hasattr(rows[0], "refresh_token")
 
 
+def test_login_returns_to_a_pending_consent_and_nowhere_else(client, monkeypatch):
+    class ReturningOidcClient(CallbackOidcClient):
+        async def authorize_redirect(self, _request, _redirect_uri):
+            return RedirectResponse(f"{ISSUER_URL}/authorize")
+
+    token = {"id_token": "id", "userinfo": {"sub": "subject"}}
+    monkeypatch.setattr("app.api.auth.get_oidc_client", lambda: ReturningOidcClient(token))
+
+    def landing(return_to: str) -> str:
+        client.get("/api/auth/login", params={"return_to": return_to}, follow_redirects=False)
+        response = client.get("/api/auth/callback?code=c&state=s", follow_redirects=False)
+        return response.headers["location"].removeprefix(PUBLIC_URL)
+
+    assert landing("/oauth/consent?request=abc") == "/oauth/consent?request=abc"
+    assert landing("https://attacker.test/") == "/"
+    assert landing("@attacker.test/") == "/"
+    assert landing("") == "/"
+
+
 def test_oidc_callback_rejects_invalid_identity(client, monkeypatch):
     fake = CallbackOidcClient({"id_token": "token", "userinfo": {}})
     monkeypatch.setattr("app.api.auth.get_oidc_client", lambda: fake)

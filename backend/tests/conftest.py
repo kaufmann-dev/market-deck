@@ -77,7 +77,7 @@ def clean_db(client):
         session.execute(
             text(
                 "TRUNCATE auth_sessions, settings, watchlists, tickers, watchlist_tags, "
-                "price_cache, yahoo_cache "
+                "price_cache, yahoo_cache, oauth_clients "
                 "RESTART IDENTITY CASCADE"
             )
         )
