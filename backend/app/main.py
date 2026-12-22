@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from .api import api_router
@@ -41,6 +42,7 @@ def create_app() -> FastAPI:
         same_site="lax",
         https_only=settings.secure_cookies,
     )
+    app.add_middleware(GZipMiddleware)
     app.state.limiter = limiter
 
     @app.exception_handler(RateLimitExceeded)
@@ -60,18 +62,23 @@ def create_app() -> FastAPI:
 
     @app.get("/{path:path}")
     def serve_static(path: str):
-        if not path or path == "/":
-            return FileResponse(static_dir / "index.html")
-
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
         try:
             file_path = (static_dir / path).resolve(strict=False)
             file_path.relative_to(static_dir)
         except ValueError:
             raise HTTPException(404, "Not found") from None
 
-        if file_path.is_file():
-            return FileResponse(file_path)
-        return FileResponse(static_dir / "index.html")
+        if path.startswith("assets/"):
+            # Built files carry a content hash in their name. After a deployment an open tab
+            # may ask for one that is gone; the SPA page would be a wrong answer to that.
+            if not file_path.is_file():
+                raise HTTPException(404, "Not found")
+            return FileResponse(
+                file_path, headers={"Cache-Control": "public, max-age=31536000, immutable"}
+            )
+        return FileResponse(file_path if file_path.is_file() else static_dir / "index.html")
 
     return app
 
