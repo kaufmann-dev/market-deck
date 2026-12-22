@@ -1,16 +1,29 @@
 <script lang="ts">
-  import { ArrowLeft } from "@lucide/svelte";
-  import { app } from "../stores/app.svelte";
-
   let { title, message }: { title: string; message: string } = $props();
 </script>
 
-<div class="view-not-found">
-  <div class="list-topbar">
-    <button class="breadcrumb-btn" onclick={() => app.showHome()}>
-      <ArrowLeft class="icon" aria-hidden="true" /> Home
-    </button>
-  </div>
-  <h1 class="list-title">{title}</h1>
-  <p class="subtitle">{message}</p>
+<svelte:head><title>{title} · Market Deck</title></svelte:head>
+
+<div>
+  <h1>{title}</h1>
+  <p class="muted">{message}</p>
+  <a class="button primary" href="/">Back to the overview</a>
 </div>
+
+<style>
+  div {
+    display: grid;
+    justify-items: start;
+    gap: 16px;
+    padding: 12vh 0;
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 56px);
+  }
+
+  p {
+    max-width: 56ch;
+    font-size: 16px;
+  }
+</style>

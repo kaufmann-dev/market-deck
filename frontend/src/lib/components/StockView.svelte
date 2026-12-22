@@ -1,220 +1,308 @@
 <script lang="ts">
-  import { ArrowLeft } from "@lucide/svelte";
-  import { app } from "../stores/app.svelte";
+  import { Plus } from "@lucide/svelte";
+  import { postJson } from "../api/client";
+  import type { StockOverview } from "../api/types";
+  import { compact, money, percent, timestamp } from "../format";
   import { auth } from "../stores/auth.svelte";
-  import {
-    formatLargeNumber,
-    formatMoney,
-    formatNumber,
-    fmtPct,
-  } from "../format";
-  import AddToWatchlistModal from "./modals/AddToWatchlistModal.svelte";
-  import AnalystPanel from "./AnalystPanel.svelte";
-  import FinancialsTable from "./FinancialsTable.svelte";
-  import NewsList from "./NewsList.svelte";
+  import { deck } from "../stores/deck.svelte";
+  import { resource } from "../stores/resource.svelte";
+  import { listPath } from "../stores/router.svelte";
+  import Financials from "./Financials.svelte";
+  import News from "./News.svelte";
+  import NotFoundView from "./NotFoundView.svelte";
+  import RangeBar from "./RangeBar.svelte";
   import StockChart from "./StockChart.svelte";
-  import StockHeader from "./StockHeader.svelte";
-  import TechnicalsPanel from "./TechnicalsPanel.svelte";
+  import StockSignals from "./StockSignals.svelte";
 
   let { symbol }: { symbol: string } = $props();
 
-  let chartRange = $state("1y");
-  let lastSymbol = $state("");
-  let addModalOpen = $state(false);
-  let financialsLoaded = $state(false);
-  let financialPeriod = $state<"annual" | "quarterly">("annual");
-
-  const normalized = $derived(String(symbol ?? "").trim().toUpperCase());
-  const overview = $derived(app.stockOverview[normalized] ?? null);
-  const overviewState = $derived(app.stockOverviewState(normalized));
-  const chart = $derived(app.chartFor(normalized, chartRange));
-  const chartState = $derived(app.stockChartState(normalized, chartRange));
-  const news = $derived(app.stockNews[normalized] ?? []);
-  const newsState = $derived(app.stockNewsState(normalized));
-  const financials = $derived(app.stockFinancials[normalized] ?? null);
-  const financialsState = $derived(app.stockFinancialsState(normalized));
-
-  const profile = $derived(overview?.profile ?? null);
-  const keyStats = $derived(overview?.keyStats ?? null);
-  const currency = $derived(overview?.quote.currency ?? overview?.currency ?? "USD");
-  const profileSummary = $derived(
-    typeof profile?.longBusinessSummary === "string" ? profile.longBusinessSummary : "",
+  const stock = $derived(resource<StockOverview>(`/api/stocks/${encodeURIComponent(symbol)}`));
+  const quote = $derived(stock.data?.quote);
+  const profile = $derived(stock.data?.profile);
+  const memberships = $derived(deck.listsWith(symbol));
+  const otherLists = $derived(
+    Object.entries(deck.lists).filter(([slug]) => !memberships.some(([member]) => member === slug)),
   );
 
-  const financialRows = $derived.by(() => {
-    if (!financials) return null;
-    const annual = financialPeriod === "annual";
-    return {
-      income: annual ? financials.incomeAnnual : financials.incomeQuarterly,
-      balance: annual ? financials.balanceAnnual : financials.balanceQuarterly,
-      cashflow: annual ? financials.cashflowAnnual : financials.cashflowQuarterly,
-    };
-  });
+  let adding = $state(false);
+  let addError = $state("");
 
-  $effect(() => {
-    if (normalized && normalized !== lastSymbol) {
-      lastSymbol = normalized;
-      chartRange = "1y";
-      financialsLoaded = false;
-      void app.loadStock(normalized);
+  async function addTo(event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const slug = select.value;
+    adding = true;
+    addError = "";
+    try {
+      await postJson(`/api/lists/${encodeURIComponent(slug)}/tickers`, { symbol });
+      await deck.reload(slug);
+    } catch (error) {
+      addError = error instanceof Error ? error.message : String(error);
+    } finally {
+      adding = false;
+      select.value = "";
     }
-  });
-
-  $effect(() => {
-    if (normalized) void app.loadStockChart(normalized, chartRange);
-  });
-
-  function loadFinancials() {
-    financialsLoaded = true;
-    void app.loadStockFinancials(normalized);
-  }
-
-  function retryOverview() {
-    void app.loadStockOverview(normalized, { force: true });
-  }
-
-  function retryChart() {
-    void app.loadStockChart(normalized, chartRange, { force: true });
-  }
-
-  function value(row: Record<string, unknown> | null, key: string): unknown {
-    return row?.[key] ?? null;
   }
 </script>
 
-<div class="view-stock">
-  <div class="list-topbar">
-    <button class="breadcrumb-btn" onclick={() => app.showHome()}>
-      <ArrowLeft class="icon" aria-hidden="true" /> Home
-    </button>
-    <span class="updated-label">
-      {overview ? `Updated: ${app.stockUpdatedAt[`overview:${normalized}`] ?? ""}` : ""}
-    </span>
-  </div>
+<svelte:head>
+  <title>{quote ? `${quote.name} ${money(quote.price, quote.currency)}` : symbol} · Market Deck</title>
+</svelte:head>
 
-  {#if overviewState?.status === "loading" && !overview}
-    <div class="status-bar s-load">
-      <div class="spinner" style:display="block"></div>
-      <span class="status-text">Loading {normalized}</span>
+{#if quote && stock.data}
+  <header>
+    <div class="who">
+      <h1>{quote.name}</h1>
+      <p class="muted">
+        {[quote.symbol, quote.exchange, profile?.sector, profile?.industry].filter(Boolean).join(" · ")}
+      </p>
+      <div class="lists">
+        {#each memberships as [slug, list] (slug)}
+          <a href={listPath(slug)}>{list.shortName}</a>
+        {/each}
+        {#if auth.isAdmin && otherLists.length}
+          <label>
+            <Plus class="icon" aria-hidden="true" />
+            <span class="sr-only">Add to a list</span>
+            <select onchange={addTo} disabled={adding}>
+              <option value="">{adding ? "Adding…" : "Add to list"}</option>
+              {#each otherLists as [slug, list] (slug)}
+                <option value={slug}>{list.shortName}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+      </div>
+      {#if addError}<p class="down" role="alert">{addError}</p>{/if}
     </div>
-  {:else if overviewState?.status === "error" && overviewState.notFound && !overview}
-    <!-- The API also returns 404 when Yahoo is unreachable, so keep retry available. -->
-    <h1 class="list-title">Stock not found</h1>
-    <p class="subtitle">
-      No data for {normalized}. Check the symbol for typos, or try again if the data provider is
-      unavailable.
-      <button class="retry-btn" onclick={retryOverview}>Retry</button>
-    </p>
-  {:else if overviewState?.status === "error" && !overview}
-    <div class="status-bar s-err">
-      <span class="status-text">
-        {overviewState.message ?? "Failed to load stock"}
-        <button class="retry-btn" onclick={retryOverview}>Retry</button>
+
+    <div class="price">
+      <span class="figure">{money(quote.price, quote.currency)}</span>
+      <span class={["num change", quote.dayChange < 0 ? "down" : "up"]}>
+        {quote.dayChange < 0 ? "−" : "+"}{money(Math.abs(quote.dayChange), quote.currency)}
+        ({percent(quote.dayChangePercent)}) today
       </span>
+      {#if quote.time}
+        <span class="muted when">{timestamp(new Date(quote.time * 1000))}, may be delayed</span>
+      {/if}
     </div>
-  {:else if overview}
-    <StockHeader overview={overview} canAdd={auth.isAdmin} onAdd={() => (addModalOpen = true)} />
 
-    <section class="stock-section">
-      <div class="home-section-title">Chart</div>
-      {#if chartState?.status === "error" && !chart}
-        <div class="status-bar s-err">
-          <span class="status-text">
-            {chartState.message ?? "Failed to load chart"}
-            <button class="retry-btn" onclick={retryChart}>Retry</button>
-          </span>
-        </div>
-      {:else}
-        <StockChart data={chart} range={chartRange} onRangeChange={(range) => (chartRange = range)} />
-      {/if}
-    </section>
-
-    <section class="stock-section stock-two-col">
-      <div>
-        <div class="home-section-title">Overview</div>
-        {#if !overview.fundamentalsAvailable}
-          <div class="panel-note">Fundamentals are unavailable right now.</div>
-        {/if}
-        {#if profileSummary}
-          <p class="stock-profile">{profileSummary}</p>
-        {/if}
-        <div class="table-wrap stock-table-wrap">
-          <table aria-label={`${normalized} key statistics`}>
-            <tbody>
-              <tr><th>Sector</th><td>{String(value(profile, "sector") ?? "—")}</td></tr>
-              <tr><th>Industry</th><td>{String(value(profile, "industry") ?? "—")}</td></tr>
-              <tr><th>Employees</th><td class="mono">{formatLargeNumber(value(profile, "fullTimeEmployees") as number | null)}</td></tr>
-              <tr><th>Beta</th><td class="mono">{formatNumber(value(keyStats, "beta") as number | null)}</td></tr>
-              <tr><th>Shares Out</th><td class="mono">{formatLargeNumber(value(keyStats, "sharesOutstanding") as number | null)}</td></tr>
-              <tr><th>Book Value</th><td class="mono">{formatMoney(value(keyStats, "bookValue") as number | null, currency)}</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div>
-        <div class="home-section-title">Technicals</div>
-        <TechnicalsPanel technicals={chart?.technicals ?? {}} />
-      </div>
-    </section>
-
-    <section class="stock-section">
-      <div class="stock-section-head">
-        <div class="home-section-title">Fundamentals</div>
-        <div class="btn-group">
-          <button class={financialPeriod === "annual" ? "a-blue" : ""} onclick={() => (financialPeriod = "annual")}>
-            Annual
-          </button>
-          <button class={financialPeriod === "quarterly" ? "a-blue" : ""} onclick={() => (financialPeriod = "quarterly")}>
-            Quarterly
-          </button>
-        </div>
-      </div>
-      {#if !financialsLoaded}
-        <button class="edit-tickers-btn" onclick={loadFinancials}>Load Statements</button>
-      {:else if financialsState?.status === "loading" && !financials}
-        <div class="status-bar s-load">
-          <div class="spinner" style:display="block"></div>
-          <span class="status-text">Loading statements</span>
-        </div>
-      {:else if financialsState?.status === "error" && !financials}
-        <div class="status-bar s-err">
-          <span class="status-text">
-            {financialsState.message ?? "Failed to load statements"}
-            <button class="retry-btn" onclick={() => app.loadStockFinancials(normalized, { force: true })}>
-              Retry
-            </button>
-          </span>
-        </div>
-      {:else if financials && !financials.financialsAvailable}
-        <div class="panel-note">Statement data is unavailable right now.</div>
-      {:else if financialRows}
-        <div class="financials-grid">
-          <FinancialsTable caption={`${normalized} income statement`} rows={financialRows.income} />
-          <FinancialsTable caption={`${normalized} balance sheet`} rows={financialRows.balance} />
-          <FinancialsTable caption={`${normalized} cash flow`} rows={financialRows.cashflow} />
+    <dl>
+      {#if quote.fiftyTwoWeekLow !== null && quote.fiftyTwoWeekHigh !== null}
+        <div class="year">
+          <dt class="label">52-week range</dt>
+          <dd>
+            <RangeBar
+              low={quote.fiftyTwoWeekLow}
+              high={quote.fiftyTwoWeekHigh}
+              value={quote.price}
+              format={(value) => money(value, quote.currency)}
+              label="Price in the 52-week range"
+            />
+          </dd>
         </div>
       {/if}
-    </section>
-
-    <section class="stock-section stock-two-col">
       <div>
-        <div class="home-section-title">News</div>
-        {#if newsState?.status === "error" && news.length === 0}
-          <div class="status-bar s-err">
-            <span class="status-text">{newsState.message ?? "Failed to load news"}</span>
-          </div>
-        {:else}
-          <NewsList {news} />
-        {/if}
+        <dt class="label">Open</dt>
+        <dd class="num">{money(quote.open, quote.currency)}</dd>
       </div>
       <div>
-        <div class="home-section-title">Analyst</div>
-        <AnalystPanel {overview} />
+        <dt class="label">Previous close</dt>
+        <dd class="num">{money(quote.previousClose, quote.currency)}</dd>
       </div>
-    </section>
-  {/if}
-</div>
+      <div>
+        <dt class="label">Day range</dt>
+        <dd class="num">{money(quote.dayLow, quote.currency)} – {money(quote.dayHigh, quote.currency)}</dd>
+      </div>
+      {#if quote.marketCap}
+        <div>
+          <dt class="label">Market cap</dt>
+          <dd class="num">{compact(quote.marketCap, quote.marketCapCurrency)}</dd>
+        </div>
+      {/if}
+    </dl>
+  </header>
 
-{#if addModalOpen && overview}
-  <AddToWatchlistModal quote={overview.quote} onClose={() => (addModalOpen = false)} />
+  <div class="stack">
+    <StockChart {symbol} {quote} />
+    {#if !stock.data.fundamentalsAvailable}
+      <p class="notice">Yahoo Finance did not return company figures, so only price data is shown.</p>
+    {/if}
+    <StockSignals stock={stock.data} />
+    <Financials {symbol} />
+    {#if profile?.summary}
+      <section class="panel about">
+        <h2 class="section-title">About {quote.name}</h2>
+        <p>{profile.summary}</p>
+        <p class="muted">
+          {[profile.country, profile.employees && `${profile.employees.toLocaleString("en-US")} employees`]
+            .filter(Boolean)
+            .join(" · ")}
+          {#if profile.website?.startsWith("http")}
+            <a href={profile.website} target="_blank" rel="noopener noreferrer">
+              {new URL(profile.website).hostname.replace("www.", "")}
+            </a>
+          {/if}
+        </p>
+      </section>
+    {/if}
+    <News {symbol} />
+  </div>
+{:else if stock.error?.notFound}
+  <NotFoundView
+    title="No prices for {symbol}"
+    message="Yahoo Finance does not know this symbol. Search for the company name instead; symbols outside the U.S. have a suffix, such as SAP.DE."
+  />
+{:else if stock.error}
+  <div class="notice" role="alert">
+    {symbol} could not be loaded: {stock.error.message}
+    <button class="button" onclick={stock.load}>Try again</button>
+  </div>
+{:else}
+  <div class="waiting loading">Loading {symbol}</div>
 {/if}
+
+<style>
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 20px 40px;
+    margin-bottom: 24px;
+  }
+
+  h1 {
+    font-size: clamp(28px, 3vw, 42px);
+  }
+
+  .who p {
+    margin-top: 8px;
+  }
+
+  .lists {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+    font-size: 12.5px;
+  }
+
+  .lists a,
+  .lists label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+  }
+
+  .lists a:hover,
+  .lists label:hover {
+    border-color: var(--teal);
+    background: var(--hover);
+  }
+
+  .lists label:focus-within {
+    outline: 2px solid var(--mint);
+    outline-offset: 2px;
+  }
+
+  .lists select {
+    background: transparent;
+    border: 0;
+    outline: 0;
+  }
+
+  .lists option {
+    background: var(--panel-raised);
+  }
+
+  .price {
+    display: grid;
+    justify-items: end;
+    align-content: start;
+    gap: 6px;
+  }
+
+  .figure {
+    font-size: clamp(38px, 4.4vw, 60px);
+    font-weight: 700;
+    line-height: 0.95;
+    letter-spacing: -0.065em;
+  }
+
+  .change {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .when {
+    font-size: 12px;
+  }
+
+  dl {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px 44px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+
+  dd {
+    margin-top: 4px;
+    font-size: 15px;
+  }
+
+  .year {
+    flex: 1 1 280px;
+    max-width: 440px;
+  }
+
+  .stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+
+  .about {
+    display: grid;
+    gap: 14px;
+    padding: 20px;
+  }
+
+  .about p {
+    max-width: 105ch;
+    color: #c3d2d1;
+    line-height: 1.65;
+  }
+
+  .about a {
+    margin-left: 12px;
+    color: var(--mint);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .waiting {
+    min-height: 50vh;
+    justify-content: center;
+  }
+
+  @media (max-width: 760px) {
+    header {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .price {
+      justify-items: start;
+    }
+
+    dl {
+      gap: 16px 28px;
+    }
+
+    .year {
+      flex-basis: 100%;
+    }
+  }
+</style>

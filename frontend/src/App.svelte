@@ -1,111 +1,126 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import LegalLinks from "./lib/components/LegalLinks.svelte";
-  import LoginView from "./lib/components/LoginView.svelte";
-  import MobileNav from "./lib/components/MobileNav.svelte";
-  import SessionBar from "./lib/components/SessionBar.svelte";
-  import Sidebar from "./lib/components/Sidebar.svelte";
+  import { apiFetch } from "./lib/api/client";
+  import CommandPalette from "./lib/components/CommandPalette.svelte";
   import HomeView from "./lib/components/HomeView.svelte";
   import ListView from "./lib/components/ListView.svelte";
+  import LoginView from "./lib/components/LoginView.svelte";
   import NotFoundView from "./lib/components/NotFoundView.svelte";
+  import Sidebar from "./lib/components/Sidebar.svelte";
   import StockView from "./lib/components/StockView.svelte";
-  import { app } from "./lib/stores/app.svelte";
+  import Topbar from "./lib/components/Topbar.svelte";
   import { auth } from "./lib/stores/auth.svelte";
+  import { deck } from "./lib/stores/deck.svelte";
   import { router } from "./lib/stores/router.svelte";
-  import { apiFetch } from "./lib/api/client";
 
-  let mobileNavOpen = $state(false);
-  let lastActivitySignalAt = -Infinity;
+  const ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 
-  const activitySignalInterval = 5 * 60 * 1000;
+  let menuOpen = $state(false);
+  let searchOpen = $state(false);
+  let lastActivityAt = -Infinity;
 
-  const loggedIn = $derived(auth.currentUser !== null);
+  onMount(() => void auth.restore());
 
-  function syncBodyAuthClass() {
-    document.body.classList.toggle("auth-ready", loggedIn);
-    document.body.classList.toggle("auth-pending", !loggedIn);
-  }
-
-  $effect(syncBodyAuthClass);
-
-  function syncActiveRoute() {
-    if (!loggedIn) return;
-    app.syncRoute(router.route);
-  }
-
-  $effect(syncActiveRoute);
-
-  async function restoreSession() {
-    if (await auth.restore()) {
-      await app.loadInit();
-      app.syncRoute(router.route);
-    }
-  }
-
-  // Restore the cookie-backed session exactly once when the SPA mounts.
-  onMount(() => {
-    void restoreSession();
-  });
-
-  async function handleLoggedIn() {
-    await app.loadInit();
-    app.syncRoute(router.route);
-  }
-
-  function handleLogout() {
-    auth.logout();
-    app.reset();
-  }
-
-  function signalUserActivity(event: Event) {
-    if (!loggedIn || !event.isTrusted) return;
-
-    const now = Date.now();
-    if (now - lastActivitySignalAt < activitySignalInterval) return;
-    lastActivitySignalAt = now;
-
+  /** Tells the server that someone is really using the page, which extends the session. */
+  function signalActivity(event: Event) {
+    if (!auth.currentUser || !event.isTrusted) return;
+    if (performance.now() - lastActivityAt < ACTIVITY_INTERVAL_MS) return;
+    lastActivityAt = performance.now();
     void apiFetch("/api/auth/activity", {
       method: "POST",
       headers: { "x-marketdeck-user-activity": "1" },
       keepalive: true,
     }).catch(() => {});
   }
+
+  function handleKeydown(event: KeyboardEvent) {
+    signalActivity(event);
+    if (!auth.currentUser || document.querySelector("dialog[open]")) return;
+    const typing = (event.target as Element).matches("input, textarea, select");
+    const shortcut = event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey);
+    if (shortcut || (event.key === "/" && !typing)) {
+      event.preventDefault();
+      searchOpen = true;
+    }
+  }
 </script>
 
 <svelte:window
-  onpointerdown={signalUserActivity}
-  onkeydown={signalUserActivity}
-  onclick={signalUserActivity}
+  onpointerdown={signalActivity}
+  onkeydown={handleKeydown}
+  onclick={router.handleLinkClick}
 />
 
 {#if auth.restoring}
-  <!-- brief blank shell while the session is restored -->
-{:else if !loggedIn}
-  <LoginView onLoggedIn={handleLoggedIn} />
+  <!-- Stays blank for the moment it takes to restore the session. -->
+{:else if !auth.currentUser}
+  <LoginView />
 {:else}
-  <MobileNav bind:open={mobileNavOpen} />
-  <Sidebar bind:mobileNavOpen />
-  <div class="main">
-    <SessionBar onLogout={handleLogout} />
-    {#if router.route.name === "home"}
-      <HomeView />
-    {:else if router.route.name === "list"}
-      {#if app.lists[router.route.params.slug] || !app.initialized}
-        <ListView />
-      {:else}
-        <NotFoundView
-          title="List not found"
-          message="There is no watchlist at this address. It may have been renamed or deleted."
-        />
-      {/if}
-    {:else if router.route.name === "stock"}
-      <StockView symbol={router.route.params.symbol} />
-    {:else}
-      <NotFoundView
-        title="Page not found"
-        message="This page doesn't exist. It may have been moved, or the address has a typo."
-      />
-    {/if}
-    <LegalLinks class="app-legal-links" />
+  <Topbar onsearch={() => (searchOpen = true)} onmenu={() => (menuOpen = true)} />
+  <div class="shell">
+    <Sidebar bind:open={menuOpen} />
+    <div class="content">
+      <main>
+        {#if deck.error}
+          <div class="notice" role="alert">
+            The watchlists could not be loaded: {deck.error}
+            <button class="button" onclick={deck.init}>Try again</button>
+          </div>
+        {:else if router.route.name === "home"}
+          <HomeView />
+        {:else if router.route.name === "list"}
+          {#if deck.lists[router.route.slug]}
+            {#key router.route.slug}
+              <ListView slug={router.route.slug} />
+            {/key}
+          {:else if deck.ready}
+            <NotFoundView
+              title="List not found"
+              message="There is no watchlist at this address. It may have been deleted."
+            />
+          {/if}
+        {:else if router.route.name === "stock"}
+          {#key router.route.symbol}
+            <StockView symbol={router.route.symbol} />
+          {/key}
+        {:else}
+          <NotFoundView
+            title="Page not found"
+            message="This page doesn't exist. It may have been moved, or the address has a typo."
+          />
+        {/if}
+      </main>
+    </div>
   </div>
+  {#if searchOpen}
+    <CommandPalette onclose={() => (searchOpen = false)} />
+  {/if}
 {/if}
+
+<style>
+  .shell {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .content {
+    min-width: 0;
+    overflow-x: clip;
+  }
+
+  main {
+    max-width: 1680px;
+    margin: 0 auto;
+    padding: 24px var(--gutter) 64px;
+  }
+
+  @media (max-width: 900px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    main {
+      padding-top: 16px;
+    }
+  }
+</style>

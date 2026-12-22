@@ -1,8 +1,14 @@
+import { tick } from "svelte";
+import { prefersReducedMotion } from "svelte/motion";
+
 export type Route =
-  | { name: "home"; params: Record<string, never> }
-  | { name: "list"; params: { slug: string } }
-  | { name: "stock"; params: { symbol: string } }
-  | { name: "notFound"; params: Record<string, never> };
+  | { name: "home" }
+  | { name: "list"; slug: string }
+  | { name: "stock"; symbol: string }
+  | { name: "notFound" };
+
+export const listPath = (slug: string) => `/list/${encodeURIComponent(slug)}`;
+export const stockPath = (symbol: string) => `/stock/${encodeURIComponent(symbol)}`;
 
 function decodePart(value: string): string {
   try {
@@ -13,36 +19,50 @@ function decodePart(value: string): string {
 }
 
 function parsePath(pathname: string): Route {
-  const parts = pathname.split("/").filter(Boolean);
-  if (parts.length === 0) {
-    return { name: "home", params: {} };
+  const [section, value, ...rest] = pathname.split("/").filter(Boolean);
+  if (!section) return { name: "home" };
+  if (value && !rest.length) {
+    if (section === "list") return { name: "list", slug: decodePart(value) };
+    if (section === "stock") return { name: "stock", symbol: decodePart(value).toUpperCase() };
   }
-  if (parts[0] === "list" && parts.length === 2) {
-    return { name: "list", params: { slug: decodePart(parts[1]) } };
-  }
-  if (parts[0] === "stock" && parts.length === 2) {
-    return { name: "stock", params: { symbol: decodePart(parts[1]).toUpperCase() } };
-  }
-  return { name: "notFound", params: {} };
+  return { name: "notFound" };
 }
 
-class RouterStore {
-  route = $state<Route>(parsePath(typeof window === "undefined" ? "/" : window.location.pathname));
+class Router {
+  route = $state.raw<Route>(parsePath(location.pathname));
 
   constructor() {
-    if (typeof window === "undefined") return;
-    window.addEventListener("popstate", () => {
-      this.route = parsePath(window.location.pathname);
-    });
+    addEventListener("popstate", () => this.#show());
   }
 
   navigate(path: string): void {
-    if (typeof window === "undefined") return;
-    if (window.location.pathname !== path) {
-      window.history.pushState({}, "", path);
-    }
-    this.route = parsePath(window.location.pathname);
+    if (location.pathname !== path) history.pushState({}, "", path);
+    this.#show(() => scrollTo(0, 0));
   }
+
+  #show(shown = () => {}): void {
+    const update = async () => {
+      this.route = parsePath(location.pathname);
+      await tick();
+      shown();
+    };
+    if (document.startViewTransition && !prefersReducedMotion.current) {
+      document.startViewTransition(update);
+    } else {
+      void update();
+    }
+  }
+
+  /** Window click handler that turns plain clicks on internal links into client navigation. */
+  handleLinkClick = (event: MouseEvent): void => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="/"]:not([href^="/api/"])');
+    if (!link || link.target) return;
+    event.preventDefault();
+    this.navigate(link.pathname);
+  };
 }
 
-export const router = new RouterStore();
+export const router = new Router();

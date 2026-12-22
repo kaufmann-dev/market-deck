@@ -1,9 +1,6 @@
 import { apiJson, setUnauthorizedHandler } from "../api/client";
 import type { CurrentUser } from "../api/types";
-
-interface DemoLoginResponse {
-  role: "demo";
-}
+import { deck } from "./deck.svelte";
 
 class AuthStore {
   currentUser = $state<CurrentUser | null>(null);
@@ -24,30 +21,30 @@ class AuthStore {
   }
 
   /** Restore the cookie-backed session on app start. */
-  async restore(): Promise<boolean> {
+  async restore(): Promise<void> {
     try {
-      this.currentUser = await apiJson<CurrentUser>("/api/auth/me");
-      return true;
+      this.#enter(await apiJson<CurrentUser>("/api/auth/me"));
     } catch {
       this.currentUser = null;
-      return false;
     } finally {
       this.restoring = false;
     }
   }
 
   async loginAsDemo(): Promise<void> {
-    const data = await apiJson<DemoLoginResponse>("/api/auth/demo-login", {
-      method: "POST",
-    });
-    this.currentUser = data;
+    this.#enter(await apiJson<CurrentUser>("/api/auth/demo-login", { method: "POST" }));
   }
 
-  logout(): void {
+  #enter(user: CurrentUser): void {
+    this.currentUser = user;
+    void deck.init();
+  }
+
+  expire(): void {
     this.currentUser = null;
   }
 }
 
 export const auth = new AuthStore();
 
-setUnauthorizedHandler(() => auth.logout());
+setUnauthorizedHandler(() => auth.expire());
