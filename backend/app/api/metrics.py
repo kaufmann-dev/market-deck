@@ -1,4 +1,4 @@
-"""Server-computed list metrics (FX conversion, lookback and monthly returns)."""
+"""Server-computed list metrics: returns, monthly returns, and trends in one base currency."""
 import logging
 import time
 from datetime import UTC, datetime
@@ -13,7 +13,7 @@ from ..ratelimit import limiter
 from ..schemas import CurrentUser
 from ..security import get_current_user, require_admin
 from ..services import price_cache, yahoo
-from ..services.metrics import compute_ticker_metrics, fx_symbol, required_fx_symbols
+from ..services.metrics import compute_ticker_metrics, parse_points, required_fx_symbols, trend_axis
 
 logger = logging.getLogger(__name__)
 
@@ -22,27 +22,35 @@ router = APIRouter(prefix="/api")
 DEFAULT_BASE_CURRENCY = "EUR"
 
 
-def _load_series(session: Session, account_key: str, symbols: list[str]) -> dict:
-    """Cache-first load of price series; fetches misses from Yahoo in parallel."""
-    result = price_cache.get_cached_prices(session, account_key, symbols)
-    cache_hits = len(result)
-    uncached = [symbol for symbol in symbols if symbol not in result]
-    recent_failures = set(price_cache.recent_failed_tickers(uncached))
-    for symbol in recent_failures:
-        result[symbol] = None
-    need_fetch = [symbol for symbol in uncached if symbol not in recent_failures]
+def _load_series(
+    session: Session, account_key: str, symbols: list[str]
+) -> tuple[dict[str, yahoo.Series], datetime]:
+    """Load price series, fetching what is missing or expired from Yahoo in parallel.
 
-    if need_fetch:
-        fresh = yahoo.download_prices(need_fetch)
-        price_cache.record_fetch_results(fresh)
-        result.update(fresh)
-        price_cache.set_cached_prices(session, account_key, fresh)
+    Returns the series and the time of the oldest one, which is in the past while
+    cached prices are in use.
+    """
+    cached = price_cache.get_cached_prices(session, account_key, symbols)
+    wanted = [symbol for symbol in symbols if symbol not in cached or not cached[symbol].fresh]
+    recent_failures = set(price_cache.recent_failed_tickers(wanted))
+    need_fetch = [symbol for symbol in wanted if symbol not in recent_failures]
+
+    fetched = yahoo.download_prices(need_fetch)
+    price_cache.record_fetch_results(fetched)
+    price_cache.set_cached_prices(session, account_key, fetched)
+
+    result = {symbol: series for symbol, series in fetched.items() if series}
+    prices_at = datetime.now(UTC)
+    for symbol, entry in cached.items():
+        if symbol not in result:
+            result[symbol] = entry.series
+            prices_at = min(prices_at, entry.cached_at)
 
     logger.info(
-        "price load requested=%d cache_hits=%d recent_failures=%d yahoo_chart_fetch=%d",
-        len(symbols), cache_hits, len(recent_failures), len(need_fetch),
+        "price load requested=%d cached=%d recent_failures=%d yahoo_chart_fetch=%d",
+        len(symbols), len(symbols) - len(wanted), len(recent_failures), len(need_fetch),
     )
-    return result
+    return result, prices_at
 
 
 @router.get("/lists/{slug}/metrics")
@@ -71,40 +79,40 @@ def list_metrics(
     fx_symbols = required_fx_symbols([t.currency for t in watchlist.tickers], base_currency)
 
     account_key = price_cache.account_cache_key(current_user)
-    series = _load_series(session, account_key, stock_symbols + fx_symbols)
+    series, prices_at = _load_series(session, account_key, stock_symbols + fx_symbols)
 
     today = datetime.now(UTC).date()
-    tickers = []
-    failed = []
-    for ticker in watchlist.tickers:
-        fx_series = None
-        if ticker.currency and ticker.currency not in (base_currency, "USX"):
-            fx_series = series.get(fx_symbol(ticker.currency, base_currency))
-        metrics = compute_ticker_metrics(
-            series.get(ticker.symbol), ticker.currency, base_currency, fx_series, today
-        )
-        if not metrics["ok"]:
-            failed.append(ticker.symbol)
-        tickers.append(
-            {
-                "id": ticker.id,
-                "symbol": ticker.symbol,
-                "name": ticker.name,
-                "tag": ticker.tag,
-                "currency": ticker.currency,
-                **metrics,
-            }
-        )
+    axis = trend_axis(today)
+    usd_rates = {symbol.removesuffix("USD=X"): parse_points(series.get(symbol)) for symbol in fx_symbols}
+    tickers = [
+        {
+            "id": ticker.id,
+            "symbol": ticker.symbol,
+            "name": ticker.name,
+            "tag": ticker.tag,
+            "currency": ticker.currency,
+            **compute_ticker_metrics(
+                series.get(ticker.symbol),
+                ticker.currency,
+                base_currency,
+                usd_rates,
+                today,
+                axis,
+            ),
+        }
+        for ticker in watchlist.tickers
+    ]
 
     logger.info(
         "metrics list=%s base=%s tickers=%d failed=%d elapsed=%.2fs",
-        slug, base_currency, len(tickers), len(failed), time.monotonic() - started_at,
+        slug, base_currency, len(tickers), sum(t["problem"] is not None for t in tickers),
+        time.monotonic() - started_at,
     )
     return {
         "baseCurrency": base_currency,
-        "asOf": today.isoformat(),
+        "pricesAt": prices_at.isoformat(),
+        "axis": [day.isoformat() for day in axis],
         "tickers": tickers,
-        "failed": failed,
     }
 
 

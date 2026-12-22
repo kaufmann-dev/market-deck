@@ -1,18 +1,21 @@
-"""Two-layer price caching: PostgreSQL rows with a TTL, plus an in-process
-failure cooldown so known-bad tickers are not retried immediately.
-Both layers are per-process/single-instance by design."""
+"""Two-layer price caching: PostgreSQL rows, plus an in-process failure cooldown so
+known-bad tickers are not retried immediately.
+
+Rows older than the TTL are refetched but kept for a while, so that a Yahoo outage
+shows older prices instead of none. The cooldown is per process by design."""
 import time
 from datetime import UTC, datetime, timedelta
 from threading import Lock
+from typing import NamedTuple
 
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from ..config import PRICE_FAILURE_COOLDOWN_SECONDS, get_settings
+from ..config import PRICE_FAILURE_COOLDOWN_SECONDS, STALE_CACHE_SECONDS, get_settings
 from ..models import PriceCache
 from ..schemas import CurrentUser
-from .yahoo import Series, is_valid_series
+from .yahoo import PriceDownloadResult, Series, is_valid_series
 
 _failure_cache: dict[str, float] = {}
 _failure_cache_lock = Lock()
@@ -36,23 +39,30 @@ def account_cache_key(current_user: CurrentUser) -> str:
     return "admin"
 
 
-def get_cached_prices(session: Session, account_key: str, tickers: list[str]) -> dict[str, Series]:
-    if not tickers:
-        return {}
+class CachedSeries(NamedTuple):
+    series: Series
+    cached_at: datetime
+    fresh: bool
 
-    ttl = get_settings().price_cache_ttl_seconds
-    cutoff = datetime.now(UTC) - timedelta(seconds=ttl)
-    session.execute(delete(PriceCache).where(PriceCache.cached_at < cutoff))
+
+def get_cached_prices(
+    session: Session, account_key: str, tickers: list[str]
+) -> dict[str, CachedSeries]:
+    now = datetime.now(UTC)
+    fresh_after = now - timedelta(seconds=get_settings().price_cache_ttl_seconds)
+    session.execute(
+        delete(PriceCache).where(PriceCache.cached_at < now - timedelta(seconds=STALE_CACHE_SECONDS))
+    )
     rows = session.execute(
-        select(PriceCache.ticker, PriceCache.data).where(
-            PriceCache.account_key == account_key,
-            PriceCache.ticker.in_(tickers),
-            PriceCache.cached_at >= cutoff,
+        select(PriceCache.ticker, PriceCache.data, PriceCache.cached_at).where(
+            PriceCache.account_key == account_key, PriceCache.ticker.in_(tickers)
         )
     ).all()
     session.commit()
-
-    return {row.ticker: row.data for row in rows if is_valid_series(row.data)}
+    return {
+        row.ticker: CachedSeries(row.data, row.cached_at, row.cached_at >= fresh_after)
+        for row in rows
+    }
 
 
 def set_cached_prices(session: Session, account_key: str, price_data: dict[str, Series | None]) -> None:
@@ -99,14 +109,12 @@ def recent_failed_tickers(tickers: list[str]) -> list[str]:
     return recent
 
 
-def record_fetch_results(price_data: dict[str, Series | None]) -> None:
+def record_fetch_results(result: PriceDownloadResult) -> None:
+    """Hold back symbols Yahoo does not know; transient failures may be retried at once."""
     now = time.monotonic()
-    permanent_failures = getattr(price_data, "permanent_failures", None)
     with _failure_cache_lock:
-        for ticker, data in price_data.items():
-            if is_valid_series(data):
-                _failure_cache.pop(ticker, None)
-            elif permanent_failures is None or ticker in permanent_failures:
+        for ticker in result:
+            if ticker in result.permanent_failures:
                 _failure_cache[ticker] = now
             else:
                 _failure_cache.pop(ticker, None)

@@ -1,10 +1,14 @@
 """Metrics endpoint tests with Yahoo mocked via respx."""
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 import respx
+from sqlalchemy import text
+
+from app.db import session_factory
+from app.models import Ticker, Watchlist
 
 CHART_URL = re.compile(r"https://query1\.finance\.yahoo\.com/v8/finance/chart/(?P<symbol>[^?]+)")
 
@@ -28,12 +32,16 @@ def chart_payload(pairs):
     }
 
 
-AAPL_SERIES = [("2025-08-01", 100.0), ("2026-06-01", 200.0), ("2026-07-01", 220.0)]
-FX_SERIES = [("2025-08-01", 0.5), ("2026-05-01", 0.9)]
+def days_ago(days):
+    return (datetime.now(UTC).date() - timedelta(days=days)).isoformat()
+
+
+AAPL_SERIES = [(days_ago(400), 100.0), (days_ago(1), 200.0), (days_ago(0), 220.0)]
+FX_SERIES = [(days_ago(400), 0.5), (days_ago(60), 0.00125)]
 
 SYMBOL_PAYLOADS = {
     "AAPL": chart_payload(AAPL_SERIES),
-    "USDEUR%3DX": chart_payload(FX_SERIES),
+    "EURUSD%3DX": chart_payload(FX_SERIES),
 }
 
 
@@ -53,23 +61,20 @@ def yahoo_mock():
 
 
 @pytest.fixture
-def metrics_list(client, admin_headers):
-    client.post(
-        "/api/lists",
-        headers=admin_headers,
-        json={"slug": "metrics-list", "name": "Metrics", "short_name": "Met"},
-    )
-    client.post(
-        "/api/lists/metrics-list/tags",
-        headers=admin_headers,
-        json={"tag": "TECH", "bg": "#111", "text": "#eee", "border": "#333"},
-    )
-    for symbol in ("AAPL", "BAD"):
-        client.post(
-            "/api/lists/metrics-list/tickers",
-            headers=admin_headers,
-            json={"symbol": symbol, "name": symbol, "tag": "TECH", "currency": "USD"},
+def metrics_list(client):
+    with session_factory()() as session:
+        session.add(
+            Watchlist(
+                slug="metrics-list",
+                name="Metrics",
+                short_name="Met",
+                tickers=[
+                    Ticker(symbol=symbol, name=symbol, currency="USD", sort_order=order)
+                    for order, symbol in enumerate(("AAPL", "BAD"))
+                ],
+            )
         )
+        session.commit()
     return "metrics-list"
 
 
@@ -79,29 +84,39 @@ def test_metrics_shape_and_conversion(client, admin_headers, yahoo_mock, metrics
     body = response.json()
 
     assert body["baseCurrency"] == "EUR"
-    assert body["asOf"] == datetime.now(UTC).date().isoformat()
-    assert body["failed"] == ["BAD"]
-
     aapl, bad = body["tickers"]
     assert aapl["symbol"] == "AAPL"
-    assert aapl["ok"] is True
-    assert aapl["currentPrice"] == 220.0 * 0.9  # converted with latest FX rate
-    assert set(aapl["lookbacks"]) == {"1", "3", "6", "12"}
+    assert aapl["problem"] is None
+    assert aapl["currentPrice"] == 220.0 / 0.00125  # latest rate, not rounded away
+    assert aapl["returns"]["1D"]["ret"] == 10.0
     assert len(aapl["monthly"]) == 12
-    assert bad["ok"] is False
+    assert len(aapl["trend"]) == len(body["axis"])
+    assert bad["problem"] == "No price history"
     assert bad["currentPrice"] is None
+
+
+def test_expired_prices_are_served_while_yahoo_is_down(client, admin_headers, yahoo_mock, metrics_list):
+    client.get(f"/api/lists/{metrics_list}/metrics", headers=admin_headers)
+    with session_factory()() as session:
+        session.execute(text("UPDATE price_cache SET cached_at = cached_at - interval '1 day'"))
+        session.commit()
+    yahoo_mock.side_effect = httpx.ConnectError("down")
+
+    body = client.get(f"/api/lists/{metrics_list}/metrics", headers=admin_headers).json()
+    assert body["tickers"][0]["currentPrice"] == 220.0 / 0.00125
+    assert datetime.now(UTC) - datetime.fromisoformat(body["pricesAt"]) > timedelta(hours=23)
 
 
 def test_second_call_hits_cache(client, admin_headers, yahoo_mock, metrics_list):
     client.get(f"/api/lists/{metrics_list}/metrics", headers=admin_headers)
     calls_after_first = yahoo_mock.call_count
-    assert calls_after_first == 3  # AAPL + USDEUR=X + BAD
+    assert calls_after_first == 3  # AAPL + EURUSD=X + BAD
 
     response = client.get(f"/api/lists/{metrics_list}/metrics", headers=admin_headers)
     assert response.status_code == 200
     # AAPL/FX cached; BAD held back by the failure cooldown -> zero new requests
     assert yahoo_mock.call_count == calls_after_first
-    assert response.json()["failed"] == ["BAD"]
+    assert response.json()["tickers"][1]["problem"] == "No price history"
 
 
 def test_base_override_skips_fx(client, admin_headers, yahoo_mock, metrics_list):
@@ -111,7 +126,7 @@ def test_base_override_skips_fx(client, admin_headers, yahoo_mock, metrics_list)
     assert body["baseCurrency"] == "USD"
     assert body["tickers"][0]["currentPrice"] == 220.0  # unconverted
     requested = {str(call.request.url) for call in yahoo_mock.calls}
-    assert not any("USDEUR" in url for url in requested)
+    assert not any("EURUSD" in url for url in requested)
 
 
 def test_metrics_yahoo_chart_uses_relative_range(client, admin_headers, yahoo_mock, metrics_list):
