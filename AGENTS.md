@@ -85,6 +85,7 @@ Optional: `MARKETDECK_DB_CONNECT_RETRIES` (30), `MARKETDECK_DB_CONNECT_RETRY_DEL
 - Icons are bundled via `@lucide/svelte` (no CDN). Charts are bundled via `lightweight-charts` (no CDN). Fonts are bundled via `@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono` (no CDN).
 - Navigate with plain `<a href>`; a window click handler in `router.svelte.ts` turns internal links into client navigation. Use `router.navigate` only where there is no link.
 - `deck.svelte.ts` holds the lists, their metrics, and the shared period and base currency. Everything else that is only fetched uses `resource(url)` from `resource.svelte.ts`.
+- Hover texts use `{...tip("…")}` from `tooltip.ts`, shown by the one `Tooltip.svelte`; never use the `title` attribute.
 - `src/app.css` holds tokens, base styles, and shared primitives (`.panel`, `.button`, `.segments`, `.input`, `.tag`); everything else is scoped in its component. DESIGN.md is the source of truth for visual rules.
 - Return colors come from `returnColor`, dark enough for light text at every step; never write a gain or loss without its sign.
 - `public/og.png` (1200×630) is the link preview, a screenshot of the overview as demo. Retake it when the overview changes visibly. Keep screenshots out of the README and the sign-in page.

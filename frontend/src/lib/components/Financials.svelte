@@ -80,7 +80,7 @@
                           style:height={share(value)}
                           style:bottom={bottom(value)}
                           style:background={COLORS[i]}
-                          title="{line.label}: {compact(value)}"
+                          data-tip="{line.label}: {compact(value)}"
                         ></i>
                       {/if}
                     </div>

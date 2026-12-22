@@ -2,6 +2,7 @@
   import { ChevronDown, CircleUserRound, LogOut, Menu, Plug, Search } from "@lucide/svelte";
   import { auth } from "../stores/auth.svelte";
   import { CURRENCIES, deck } from "../stores/deck.svelte";
+  import { tip } from "../tooltip";
   import Logo from "./Logo.svelte";
 
   let { onsearch, onmenu }: { onsearch: () => void; onmenu: () => void } = $props();
@@ -36,7 +37,7 @@
 
     {#if error}<span class="error" role="alert">{error}</span>{/if}
 
-    <label class="button currency" title="All list prices and returns are converted into this currency">
+    <label class="button currency" {...tip("All list prices and returns are converted into this currency")}>
       <span>Currency</span>
       <select value={deck.baseCurrency} onchange={changeCurrency}>
         {#each CURRENCIES as currency (currency)}

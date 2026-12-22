@@ -4,6 +4,7 @@
   import type { TickerMetrics } from "../api/types";
   import { deck } from "../stores/deck.svelte";
   import { stockPath } from "../stores/router.svelte";
+  import { tip } from "../tooltip";
   import PeriodSwitch from "./PeriodSwitch.svelte";
 
   /** How a set of tickers did over the selected period, next to the period switch. */
@@ -35,7 +36,7 @@
         <div>
           <dt class="label">{label}</dt>
           <dd>
-            <a href={stockPath(ticker.symbol)} title={ticker.symbol}>{ticker.name}</a>
+            <a href={stockPath(ticker.symbol)} {...tip(ticker.symbol)}>{ticker.name}</a>
             <span class={["num", (value ?? 0) < 0 ? "down" : "up"]}>{percent(value, 1)}</span>
           </dd>
         </div>

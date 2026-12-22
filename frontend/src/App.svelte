@@ -10,6 +10,7 @@
   import NotFoundView from "./lib/components/NotFoundView.svelte";
   import Sidebar from "./lib/components/Sidebar.svelte";
   import StockView from "./lib/components/StockView.svelte";
+  import Tooltip from "./lib/components/Tooltip.svelte";
   import Topbar from "./lib/components/Topbar.svelte";
   import { auth } from "./lib/stores/auth.svelte";
   import { deck } from "./lib/stores/deck.svelte";
@@ -58,6 +59,8 @@
   onkeydown={handleKeydown}
   onclick={router.handleLinkClick}
 />
+
+<Tooltip />
 
 {#if auth.restoring}
   <!-- Stays blank for the moment it takes to restore the session. -->

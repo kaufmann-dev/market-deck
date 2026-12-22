@@ -32,7 +32,7 @@
     class={["button danger", { "icon-only": label }]}
     onclick={() => (asking = true)}
     aria-label={label}
-    title={label}
+    data-tip={label}
   >
     {@render children()}
   </button>

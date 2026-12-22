@@ -6,6 +6,7 @@
   import { isoDate, money, percent } from "../format";
   import { breadth, rank, returnOf, returnScale } from "../market";
   import { stockPath } from "../stores/router.svelte";
+  import { tip } from "../tooltip";
 
   interface Group {
     key: string;
@@ -23,7 +24,7 @@
 
   function details(ticker: TickerMetrics): string {
     const { baseDate, basePrice } = ticker.returns[period];
-    const now = `${ticker.name} (${ticker.symbol}): ${money(ticker.currentPrice, currency)}`;
+    const now = `${ticker.name} (${ticker.symbol})\n${money(ticker.currentPrice, currency)}`;
     return baseDate ? `${now}, from ${money(basePrice, currency)} on ${isoDate(baseDate)}` : now;
   }
 </script>
@@ -45,7 +46,7 @@
           <li animate:flip={{ duration: prefersReducedMotion.current ? 0 : 260 }}>
             <a
               href={stockPath(ticker.symbol)}
-              title={details(ticker)}
+              {...tip(details(ticker))}
               style:background={css(color)}
             >
               <span>{ticker.name}</span>

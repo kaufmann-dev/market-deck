@@ -6,6 +6,7 @@
   import { returnOf, trendPeriod, trendStart, type Ranked } from "../market";
   import { deck } from "../stores/deck.svelte";
   import { stockPath } from "../stores/router.svelte";
+  import { tip } from "../tooltip";
   import Sparkline from "./Sparkline.svelte";
 
   let { list, tickers, axis }: { list: ListInfo; tickers: Ranked[]; axis: string[] } = $props();
@@ -27,7 +28,7 @@
         <th class="right price">Price</th>
         {#each PERIODS as period (period)}
           <th class="right period" aria-sort={deck.period === period ? "descending" : undefined}>
-            <button onclick={() => (deck.period = period)} title="Rank by {period} return">
+            <button onclick={() => (deck.period = period)} {...tip(`Rank by ${period} return`)}>
               {#if deck.period === period}<ArrowDown class="icon" aria-hidden="true" />{/if}{period}
             </button>
           </th>
@@ -58,7 +59,7 @@
             {const { ret, basePrice, baseDate } = $derived(ticker.returns[period])}
             <td
               class={["right num", ret === null ? "muted" : ret < 0 ? "down" : "up", { active: period === deck.period }]}
-              title={baseDate ? `From ${money(basePrice, deck.baseCurrency)} on ${isoDate(baseDate)}` : undefined}
+              {...tip(baseDate ? `From ${money(basePrice, deck.baseCurrency)} on ${isoDate(baseDate)}` : undefined)}
             >
               {#if period === deck.period && ret !== null}
                 <i style:width="{(Math.abs(ret) / largest) * 100}%"></i>

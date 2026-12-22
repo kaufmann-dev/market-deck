@@ -3,6 +3,7 @@
   import { averageTrend, breadth, rank, trendPeriod } from "../market";
   import { deck } from "../stores/deck.svelte";
   import { listPath, stockPath } from "../stores/router.svelte";
+  import { tip } from "../tooltip";
   import MarketMap from "./MarketMap.svelte";
   import MoverList from "./MoverList.svelte";
   import Sparkline from "./Sparkline.svelte";
@@ -85,7 +86,7 @@
         {/if}
       </header>
       <p class="muted">{list.description}</p>
-      <div class="chart" title="Average of all tickers, {trendPeriod(deck.period)}">
+      <div class="chart" {...tip(`Average of all tickers, ${trendPeriod(deck.period)}`)}>
         <Sparkline values={trend} width={360} height={84} fill />
       </div>
       {#if metrics.error}
