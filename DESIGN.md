@@ -1,323 +1,181 @@
 ---
 version: alpha
-name: Terminal Dark
-description: A cold, authoritative dark design system for data-dense dashboard applications. Optimized for professional tools where information density, legibility, and zero decorative chrome are paramount.
+name: Market Deck
+description: A dark, dense market dashboard. Color belongs to the data, and the mint-to-teal brand gradient marks what is selected.
 colors:
-  primary: "#ffffff"
-  on-primary: "#000000"
-  secondary: "#a0a0a0"
-  on-secondary: "#000000"
-  tertiary: "#666666"
-  on-tertiary: "#ffffff"
-  surface: "#000000"
-  surface-dim: "#000000"
-  surface-bright: "#222222"
-  surface-container-lowest: "#000000"
-  surface-container-low: "rgba(255,255,255,0.05)"
-  surface-container: "rgba(255,255,255,0.07)"
-  surface-container-high: "rgba(255,255,255,0.09)"
-  surface-container-highest: "rgba(255,255,255,0.12)"
-  on-surface: "#ffffff"
-  on-surface-variant: "#a0a0a0"
-  outline: "#333333"
-  outline-variant: "#222222"
-  inverse-surface: "#ffffff"
-  inverse-on-surface: "#000000"
-  accent-positive: "#4ade80"
-  on-accent-positive: "#000000"
-  accent-negative: "#777777"
-  on-accent-negative: "#ffffff"
-  border-subtle: "#222222"
-  border-strong: "#333333"
-  border-hover: "#555555"
-  heatmap-strong-positive: "#38a169"
-  heatmap-moderate-positive: "#68d391"
-  heatmap-slight-positive: "#9ae6b4"
-  heatmap-slight-negative: "#fc8181"
-  heatmap-moderate-negative: "#e53e3e"
-  heatmap-strong-negative: "#9b2c2c"
-  error: "#ff6b6b"
-  on-error: "#000000"
-  background: "#000000"
-  on-background: "#ffffff"
+  primary: "#77e29f"
+  secondary: "#0ab6ae"
+  on-primary: "#03130f"
+  background: "#05090b"
+  surface: "#0a1316"
+  surface-raised: "#0d171b"
+  surface-hover: "#10201f"
+  on-surface: "#eef7f5"
+  on-surface-variant: "#9fb0b1"
+  on-surface-faint: "#74878a"
+  outline: "rgba(140, 214, 203, 0.13)"
+  outline-strong: "rgba(140, 214, 203, 0.3)"
+  positive: "#45dba0"
+  negative: "#ff7a68"
+  warning: "#f2b84b"
+  map-neutral: "#28353a"
+  map-positive-strong: "#4ed69c"
+  map-negative-strong: "#f87464"
+  series-1: "#12b88f"
+  series-2: "#d98a1f"
+  series-3: "#5b8def"
+  series-4: "#d65db1"
+  series-5: "#8f9f2f"
 typography:
-  display-lg:
+  display:
     fontFamily: Inter
-    fontSize: 32px
-    fontWeight: "400"
-    lineHeight: 40px
-    letterSpacing: -0.02em
+    fontSize: 38px
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: -0.045em
   headline-lg:
     fontFamily: Inter
-    fontSize: 28px
-    fontWeight: "400"
-    lineHeight: 36px
-    letterSpacing: -0.01em
-  headline-md:
-    fontFamily: Inter
-    fontSize: 20px
-    fontWeight: "400"
-    lineHeight: 28px
-    letterSpacing: -0.01em
+    fontSize: 30px
+    fontWeight: 650
+    lineHeight: 1.12
+    letterSpacing: -0.025em
   title-md:
     fontFamily: Inter
-    fontSize: 15px
-    fontWeight: "600"
-    lineHeight: 20px
-    letterSpacing: 0.1em
+    fontSize: 17px
+    fontWeight: 650
+    lineHeight: 1.12
+    letterSpacing: -0.01em
   body-md:
     fontFamily: Inter
     fontSize: 14px
-    fontWeight: "400"
-    lineHeight: 20px
-    letterSpacing: 0em
-  body-sm:
-    fontFamily: Inter
-    fontSize: 13px
-    fontWeight: "400"
-    lineHeight: 18px
-    letterSpacing: 0em
-  label-md:
-    fontFamily: Inter
-    fontSize: 11px
-    fontWeight: "400"
-    lineHeight: 16px
-    letterSpacing: 0.1em
+    fontWeight: 400
+    lineHeight: 1.5
   label-sm:
     fontFamily: Inter
-    fontSize: 10px
-    fontWeight: "400"
-    lineHeight: 14px
-    letterSpacing: 0.12em
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 16px
+    letterSpacing: 0.09em
   data-md:
     fontFamily: JetBrains Mono
-    fontSize: 14px
-    fontWeight: "400"
-    lineHeight: 20px
-    letterSpacing: 0em
-  data-sm:
-    fontFamily: JetBrains Mono
-    fontSize: 12px
-    fontWeight: "400"
-    lineHeight: 16px
-    letterSpacing: 0em
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
 rounded:
   sm: 0px
-  md: 6px
+  md: 0px
   lg: 0px
-  full: 9999px
 spacing:
-  unit: 8px
-  xs: 4px
+  xs: 2px
   sm: 8px
-  md: 12px
-  lg: 16px
-  xl: 24px
-  2xl: 32px
-  3xl: 40px
-  4xl: 48px
-  sidebar-width: 240px
-  content-max: 1400px
+  md: 14px
+  lg: 20px
+  xl: 28px
+motion:
+  page: 180ms
+  reorder: 260ms
 components:
-  button-default:
-    backgroundColor: transparent
-    textColor: "{colors.secondary}"
-    typography: "{typography.label-md}"
+  panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
     rounded: "{rounded.sm}"
-    padding: 8px 16px
-    height: 32px
-  button-default-hover:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    padding: 20px
+  button:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    rounded: "{rounded.sm}"
+    height: 36px
   button-primary:
-    backgroundColor: transparent
-    textColor: "{colors.primary}"
-    typography: "{typography.label-md}"
-    rounded: "{rounded.sm}"
-    padding: 8px 16px
-    height: 32px
-  button-primary-hover:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-  button-destructive:
-    backgroundColor: transparent
-    textColor: "{colors.accent-negative}"
-    typography: "{typography.label-md}"
     rounded: "{rounded.sm}"
-    padding: 8px 16px
-  button-destructive-hover:
-    backgroundColor: "{colors.accent-negative}"
+    height: 36px
+  segment-active:
+    backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
-  button-segmented-active:
-    backgroundColor: "{colors.surface-container}"
-    textColor: "{colors.primary}"
-    typography: "{typography.label-md}"
-    rounded: "{rounded.sm}"
-    padding: 8px 16px
-  card-standard:
-    backgroundColor: "{colors.surface-container-low}"
+    height: 34px
+  input:
+    backgroundColor: "{colors.background}"
     textColor: "{colors.on-surface}"
     rounded: "{rounded.sm}"
-    padding: "{spacing.md}"
-  card-standard-hover:
-    backgroundColor: "{colors.surface-container}"
-  card-create:
-    backgroundColor: transparent
-    textColor: "{colors.secondary}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.md}"
-  modal:
-    backgroundColor: "rgba(255, 255, 255, 0.04)"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.2xl}"
-  slide-panel:
-    backgroundColor: "rgba(255, 255, 255, 0.04)"
-    textColor: "{colors.on-surface}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.xl}"
-    width: 560px
-  status-bar-loading:
-    backgroundColor: "{colors.surface-container-low}"
-    textColor: "{colors.secondary}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.md}"
-  status-bar-success:
-    backgroundColor: "{colors.surface-container}"
-    textColor: "{colors.primary}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.md}"
-  status-bar-error:
-    backgroundColor: "{colors.surface-container-low}"
-    textColor: "{colors.accent-negative}"
-    rounded: "{rounded.sm}"
-    padding: "{spacing.md}"
-  sidebar-item:
-    backgroundColor: transparent
-    textColor: "{colors.secondary}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.sm}"
-    padding: 8px 24px
-  sidebar-item-hover:
-    backgroundColor: "{colors.surface-container}"
-    textColor: "{colors.primary}"
+    height: 38px
   table-row-hover:
-    backgroundColor: "rgba(255, 255, 255, 0.02)"
-  table-row-highlighted:
-    backgroundColor: "rgba(255, 255, 255, 0.03)"
-  category-badge:
-    typography: "{typography.label-sm}"
-    rounded: "{rounded.md}"
-    padding: 2px 8px
-  data-pill:
-    rounded: "{rounded.md}"
-    padding: 4px 12px
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.on-surface}"
 ---
 
-## Brand & Style
+## Overview
 
-This design system targets **professional tool interfaces** that happen to run in a browser. The aesthetic is "Terminal Authority" — borrowing from Bloomberg Terminal (information density, monochrome data, zero decorative chrome), Dieter Rams / Braun ("less but better"; every element earns its place), and Swiss International Style (grid discipline, asymmetric balance, uppercase micro-labels).
+Market Deck should impress by how much it shows clearly, not by effects. The first screen answers
+three questions without a click: how the market did, what moved, and in which list.
 
-The emotional register is **cold authority**. Users come here to make decisions with data. Warmth, playfulness, or "delight" would undermine trust. Every element must earn its place; when in doubt, remove.
-
-### Core Principles
-
-1. **Data first, chrome never.** No decorative illustrations, no gradient backgrounds on cards, no shadows for elevation.
-2. **Sharp geometry.** Interactive elements are rectangular with zero border-radius. The only exceptions are category badges and heatmap pills, which use `{rounded.md}` (6px) for legibility.
-3. **Controlled color.** The UI is predominantly dark/monochrome. Green (`{colors.accent-positive}`) is used sparingly for positive states and action signals. Category badges use muted, opacity-controlled color derived from a single hex input.
-4. **Density is a feature.** 50+ data points visible without scrolling on a 1080p screen.
-5. **Motion is information.** Animations only for state changes (loading, transitions), never for decoration. No number counting, no parallax, no page transitions.
+Everything on the screen is data, a control, or a label. A visual that hides names or values, or
+needs hovering before it says anything, does not belong here, however good it looks. That rules out
+3D scenes, moving tickers, and glowing numbers.
 
 ## Colors
 
-The palette is anchored in pure black and transparency-based surfaces. There are no colored backgrounds — only white at varying alpha levels layered on `#000000`. This creates a unified, monochrome depth without the visual noise of colored elevation.
-
-- **Primary ({colors.primary}):** Headlines, active controls, primary actions, positive data values. White is the "loudest" element in the system.
-- **Secondary ({colors.secondary}):** Body text, descriptions, inactive navigation. The default text color for non-primary content.
-- **Tertiary ({colors.tertiary}):** Micro-labels, timestamps, metadata. The quietest level of text hierarchy.
-- **Accent Positive ({colors.accent-positive}):** Green — the only chromatic accent in default views. Used for positive return percentages, active action signals (buy dots), and highlighted badge borders.
-- **Accent Negative ({colors.accent-negative}):** A grey that signals inactivity or negative state, deliberately avoiding red to prevent emotional trigger.
-
-The body background uses a nearly-imperceptible radial gradient (`rgba(75,40,150,0.18)` at top-right, `rgba(15,110,140,0.15)` at bottom-left) layered on `#000000`. At these opacities, it reads as atmospheric texture rather than explicit color.
-
-### Category Badge System
-
-Category badges auto-generate a subtle color treatment from a single hex input: `background: hex(12%)`, `text: hex`, `border: hex(30%)`. This ensures even vivid user-chosen colors remain muted within the monochrome environment.
-
-### Heatmap Scale
-
-For data-dense grid views requiring chromatic encoding, a six-step diverging scale is used — ranging from deep green (`#38a169`) through light green (`#9ae6b4`) for positive, and salmon (`#fc8181`) through dark red (`#9b2c2c`) for negative. The palette is muted and earthy. This is the only place a full chromatic range appears.
+- **Brand:** the logo gradient from `{colors.primary}` to `{colors.secondary}` fills the one
+  selected or primary control in a group. It never fills surfaces.
+- **Surfaces:** blue-green near-black. A faint violet and teal wash in two corners of the page keeps
+  `{colors.background}` from looking flat.
+- **Gains and losses:** `{colors.positive}` and `{colors.negative}`, always with a plus or minus sign,
+  because color alone does not reach everyone.
+- **Map and heatmap:** a diverging ramp from `{colors.map-negative-strong}` through
+  `{colors.map-neutral}` to `{colors.map-positive-strong}`. The 90th percentile of the shown returns
+  gets the full color, so one outlier does not fade the rest. Text on it is dark or light, whichever
+  contrasts more. A legend states the scale.
+- **Compared series:** `{colors.series-1}` to `{colors.series-5}` in this order. They are checked for
+  color blindness on the dark surface; averages and benchmarks are dashed and gray.
 
 ## Typography
 
-The design system uses a dual-font strategy: **Inter** for all UI text and **JetBrains Mono** for numeric data, codes, and timestamps.
-
-- **Display/Headline sizes** use light weight (400) with negative letter-spacing (-0.02em to -0.01em) for a clean, editorial look at large sizes.
-- **Labels** (`{typography.label-md}`) are the backbone of the UI. They are always uppercase with 0.1em letter-spacing and appear above every control group. This convention eliminates placeholder text, creates consistent vertical rhythm, and makes the interface scannable at a glance.
-- **Data typography** uses `{typography.data-md}` and `{typography.data-sm}` for prices, percentages, ranks, tickers, and timestamps — ensuring columnar alignment in tables.
-
-Font weight is deliberately restrained. Weight 400 dominates; 500 and 600 are reserved for emphasis (modal headings, active states). Heavy weights (700) are avoided to maintain the understated terminal aesthetic.
+Inter for text and large figures, JetBrains Mono with tabular digits for numbers that line up in
+columns. `{typography.display}` is for the one number that sums up a page. `{typography.label-sm}` in
+capitals labels single values; headings and controls use sentence case.
 
 ## Layout & Spacing
 
-The layout follows a **sidebar + main content** model, governed by an 8px base grid.
-
-- **Desktop (>1200px):** Fixed 240px sidebar on the left; main content area is fluid with a 1400px max-width, centered. Controls appear in a horizontal row.
-- **Tablet (832–1200px):** Sidebar remains; controls reflow to a 2×2 grid.
-- **Mobile (<832px):** Sidebar becomes a right-side slide-out drawer (right, not left — optimized for thumb reach on large phones). Hamburger button fixed top-right. Single-column layout with stacked controls.
-
-Spacing tokens scale from 4px (`xs`) to 48px (`4xl`). Internal component padding uses `md` (12px); section-level gaps use `xl` (24px) or `2xl` (32px). Generous negative space between major page sections (40–48px) prevents the dense data tables from feeling claustrophobic.
-
-### Z-Index Stack
-
-The z-index system uses clear separation: base content at 0–1, backdrop at 999, overlays/modals at 1000–1001, mobile navigation at 1050, and the hamburger toggle at 1100.
+- Sidebar of 232px with every list, its average return, and its share of rising tickers; top bar of
+  56px with search, base currency, and session. Content is at most 1680px wide.
+- Order content by usefulness: summary, map or leaders, then the full table.
+- Below 900px the sidebar becomes a drawer. Wide tables scroll inside their panel with the name
+  column fixed, and the ranked column stays visible without scrolling.
 
 ## Elevation & Depth
 
-Depth in this design system is **not** achieved through shadows or colored elevation. Instead, surfaces are differentiated by white alpha transparency layered on a pure black base.
-
-- **Level 0 (Base):** `#000000` background with subtle atmospheric radial gradients.
-- **Level 1 (Surface):** `{colors.surface-container-low}` — sidebar, cards, banners, status bars.
-- **Level 2 (Elevated):** `{colors.surface-container}` — hover states, active sidebar items.
-- **Level 3 (Interaction):** `{colors.surface-container-high}` — button hover fills.
-
-Borders provide additional edge definition: `{colors.border-subtle}` (subtle), `{colors.border-strong}` (strong), `{colors.border-hover}` (hover). Shadows are used in exactly one place — modals (`0 30px 80px rgba(0,0,0,0.8)`) — combined with `backdrop-filter: blur(16px)` for a glass effect. This is the only "elevation" that breaks the flat surface model.
+No shadows or glows. Panels separate through `{colors.outline}` and a slightly lighter surface. Only
+dialogs lie above the page, over a dimmed and blurred background.
 
 ## Shapes
 
-The shape language is **zero-radius terminal geometry**. All buttons, cards, inputs, sidebar items, table cells, and status bars use `border-radius: 0`. Sharp corners signal "tool" rather than "consumer app."
+Square corners everywhere, following the blocks of the logo. The three small blocks before a section
+title and in the loading indicator repeat that motif.
 
-Two exceptions exist:
-- **Category badges** use `{rounded.md}` (6px) to create readable colored label chips within data tables.
-- **Heatmap data pills** also use `{rounded.md}` (6px) so the color fill reads as a distinct swatch rather than a table cell background.
+## Motion & Micro-interaction
+
+Motion shows what changed: tiles move to their new rank in `{motion.reorder}`, and pages cross-fade in
+`{motion.page}`. The loading indicator is the only repeating animation. Reduced motion turns all of
+it off.
 
 ## Components
 
-### Action Elements
-
-Buttons are rectangular, uppercase, `{typography.label-md}`, with 0.1em letter-spacing. Default state: transparent background + 1px border. Hover state: inverts to solid white fill with black text. Segmented controls (for mutually exclusive choices like filters and view modes) collapse borders between adjacent buttons using `margin-left: -1px`; the active button gets `z-index: 2` to render its border above neighbors.
-
-### Containers & Surfaces
-
-Cards use `{colors.surface-container-low}` background with a 1px `{colors.border-subtle}` border. No shadows. "Create new" cards use a dashed border to distinguish their function. Modals use glass treatment: `{components.modal.backgroundColor}` background + `backdrop-filter: blur(16px)` + deep shadow. Slide-out panels share the modal glass treatment but anchor to the right edge with `border-left` only.
-
-### Inputs & Interaction
-
-Status bars communicate system state through border color variation: `{colors.border-strong}` for loading, `{colors.primary}` for success, `{colors.accent-negative}` for error. Data table rows use subtle background changes on hover (`{components.table-row-hover.backgroundColor}`) and for highlighted/selected items (`{components.table-row-highlighted.backgroundColor}`). Inline bar charts render as 4px-height CSS elements with no border-radius.
-
-### Stock Dashboard
-
-Single-stock pages use the same dashboard density as watchlists. The stock header is a band, not a hero: symbol/name/exchange, native-currency price, day change, and KPI tiles appear before the chart. The chart panel is square-cornered, transparent/dark, and uses bundled `lightweight-charts` canvas rendering with monochrome grid lines plus green/red financial state colors.
-
-Global symbol search lives in the sidebar and uses a compact typeahead list. Watchlist table rows may be pointer-clickable, but the ticker cell must remain a real button/link target for keyboard users.
-
-### Typography Application
-
-Uppercase `{typography.label-md}` labels appear above every control group. Navigation items use `{typography.body-sm}`. Numeric data in tables uses `{typography.data-md}` for prices and percentages, ensuring columnar alignment. Action indicators use Unicode symbols (`●`/`○`) that inherit text color and scale with font-size — zero icon library dependencies.
+- **Market map:** one tile per ticker with name and return, best first, grouped by list or tag. Tiles
+  have equal size so that every name stays readable. Each is a link; the title adds price and dates.
+- **Segments:** joined buttons for a choice of one, with the pressed state exposed to assistive
+  technology.
+- **Rankings table:** all periods side by side. The period header ranks the table; its column shows a
+  bar for the size of the return.
+- **Charts:** quiet grid, one axis, a legend for two or more series, and exact values under the
+  crosshair.
+- **Editing:** a side panel that saves each change and confirms it in place. Deleting asks once more
+  where the button was.
+- **States:** say what is loading, what failed and how to retry, and what is missing. Never show a
+  guessed or unconverted number.
 
 ## Do's and Don'ts
 
-- **Don't** use hero illustrations or empty-state graphics — the app must be functional from first load.
-- **Don't** use emoji — replaced with Unicode geometric symbols (`+`, `✕`, `✎`, `●`, `○`, `←`, `✓`, `↻`).
-- **Don't** use decorative icons next to labels — uppercase letter-spaced labels provide sufficient hierarchy.
-- **Don't** use rounded corners on buttons, cards, or interactive elements (category badges and heatmap pills are the sole exception).
+- Do print the value next to its color.
+- Do keep focus outlines in `{colors.primary}`.
+- Don't add decoration that competes with the data.
+- Don't use color for text that is neither a gain, a loss, nor a link.
