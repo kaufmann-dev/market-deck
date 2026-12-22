@@ -137,15 +137,17 @@
   }
 
   /* The select covers the label up to its right edge, so the whole control opens it.
-   * Browsers with their own list would indent it by the same width. */
+   * A list drawn by the browser would be indented by the same width. */
   @supports (appearance: base-select) {
-    .currency select {
-      margin-left: -76px;
-      padding-left: 76px;
-    }
+    @media (hover: hover) and (pointer: fine) {
+      .currency select {
+        margin-left: -76px;
+        padding-left: 76px;
+      }
 
-    .currency select::picker(select) {
-      position-anchor: --currency;
+      .currency select::picker(select) {
+        position-anchor: --currency;
+      }
     }
   }
 
