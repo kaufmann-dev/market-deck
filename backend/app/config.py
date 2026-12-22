@@ -18,7 +18,8 @@ PRICE_FETCH_MAX_WORKERS = 32
 PRICE_FETCH_TIMEOUT_SECONDS = 5
 PRICE_FETCH_TOTAL_TIMEOUT_SECONDS = 5
 PRICE_FAILURE_COOLDOWN_SECONDS = 300
-PRICE_HISTORY_DAYS = 430
+# Expired cache rows are kept this long as a fallback while Yahoo is unreachable.
+STALE_CACHE_SECONDS = 7 * 24 * 60 * 60
 YAHOO_CHART_BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart"
 YAHOO_SEARCH_URL = "https://query1.finance.yahoo.com/v1/finance/search"
 YAHOO_QUOTE_SUMMARY_URL = "https://query2.finance.yahoo.com/v10/finance/quoteSummary"
@@ -88,7 +89,6 @@ class Settings(BaseSettings):
     static_dir: Path = Field(
         default=REPO_ROOT / "frontend" / "dist", validation_alias="MARKETDECK_STATIC_DIR"
     )
-    port: int = Field(default=8000, validation_alias="PORT")
 
     @field_validator("database_url")
     @classmethod

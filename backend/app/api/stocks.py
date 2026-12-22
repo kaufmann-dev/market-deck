@@ -1,5 +1,9 @@
-"""Single-stock search, overview, chart, news, and fundamentals endpoints."""
-from datetime import UTC, datetime
+"""Single-stock search, overview, chart, news, and fundamentals endpoints.
+
+Percentages follow one rule: returns are percentages (4.2 means 4.2%), while ratios
+such as margins and the dividend yield are fractions (0.042), as Yahoo sends them.
+"""
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
@@ -10,6 +14,7 @@ from ..ratelimit import limiter
 from ..schemas import CurrentUser
 from ..security import get_current_user
 from ..services import stock_cache, yahoo
+from ..services.statements import YAHOO_TYPES, build_statements
 from ..services.technicals import compute_technicals
 
 router = APIRouter(prefix="/api")
@@ -17,186 +22,144 @@ router = APIRouter(prefix="/api")
 SUMMARY_MODULES = [
     "price",
     "summaryProfile",
-    "assetProfile",
     "summaryDetail",
     "defaultKeyStatistics",
     "financialData",
     "calendarEvents",
     "recommendationTrend",
     "earnings",
-    "earningsTrend",
 ]
 
-# Statement line items pulled from Yahoo's fundamentals-timeseries endpoint. Each
-# base name is prefixed with "annual"/"quarterly" per period. Order here defines
-# column order in the UI (endDate is prepended). Keep each list at 7 so a table
-# shows at most 8 columns.
-INCOME_METRICS = [
-    "TotalRevenue",
-    "CostOfRevenue",
-    "GrossProfit",
-    "OperatingIncome",
-    "NetIncome",
-    "EBITDA",
-    "DilutedEPS",
-]
-BALANCE_METRICS = [
-    "TotalAssets",
-    "TotalLiabilitiesNetMinorityInterest",
-    "StockholdersEquity",
-    "CashAndCashEquivalents",
-    "TotalDebt",
-    "CurrentAssets",
-    "CurrentLiabilities",
-]
-CASHFLOW_METRICS = [
-    "OperatingCashFlow",
-    "InvestingCashFlow",
-    "FinancingCashFlow",
-    "FreeCashFlow",
-    "CapitalExpenditure",
-    "EndCashPosition",
-    "NetIncome",
-]
-STATEMENT_METRICS = [*INCOME_METRICS, *BALANCE_METRICS, *CASHFLOW_METRICS]
+ChartRange = Literal["1d", "5d", "2y", "5y", "max"]
+CHART_INTERVALS: dict[str, str] = {"1d": "5m", "5d": "30m", "2y": "1d", "5y": "1wk", "max": "1mo"}
 
 
-def _symbol(value: str) -> str:
-    symbol = " ".join(str(value or "").split()).upper()
-    if not symbol:
-        raise HTTPException(400, "Symbol is required")
-    return symbol
+def _clean(value: str) -> str:
+    cleaned = " ".join(value.split())
+    if not cleaned:
+        raise HTTPException(400, "Enter a symbol or name")
+    return cleaned
 
 
-def _search_query(value: str) -> str:
-    query = " ".join(str(value or "").split())
-    if not query:
-        raise HTTPException(400, "Search query is required")
-    return query
-
-
-def _cached_chart(session: Session, symbol: str, range_: str, interval: str) -> dict | None:
-    settings = get_settings()
-    key = f"chart:{symbol}:{range_.lower()}:{interval.lower()}"
-    cached = stock_cache.get_json(session, key, settings.stock_chart_cache_ttl_seconds)
-    if isinstance(cached, dict):
-        return cached
-
-    data = yahoo.download_ohlc(symbol, range_, interval)
-    if data:
-        stock_cache.set_json(session, key, data)
-    return data
+def _cached_chart(session: Session, symbol: str, range_: str) -> dict | None:
+    interval = CHART_INTERVALS[range_]
+    return stock_cache.cached_or_fetch(
+        session,
+        f"ohlc:{symbol}:{range_}",
+        get_settings().stock_chart_cache_ttl_seconds,
+        lambda: yahoo.download_ohlc(symbol, range_, interval),
+    )
 
 
 def _cached_summary(session: Session, symbol: str) -> dict | None:
-    settings = get_settings()
-    key = f"summary:{symbol}"
-    cached = stock_cache.get_json(session, key, settings.fundamentals_cache_ttl_seconds)
-    if isinstance(cached, dict):
-        return cached
-
-    data = yahoo.fetch_quote_summary(symbol, SUMMARY_MODULES)
-    if data:
-        stock_cache.set_json(session, key, data)
-    return data
-
-
-def _quote_from(chart: dict | None, summary: dict | None, symbol: str) -> dict:
-    meta = chart.get("meta") if isinstance(chart, dict) else {}
-    price = (summary or {}).get("price") or {}
-    details = (summary or {}).get("summaryDetail") or {}
-    key_stats = (summary or {}).get("defaultKeyStatistics") or {}
-    financial_data = (summary or {}).get("financialData") or {}
-
-    current = (
-        price.get("regularMarketPrice")
-        or meta.get("regularMarketPrice")
-        or price.get("postMarketPrice")
-        or price.get("preMarketPrice")
+    return stock_cache.cached_or_fetch(
+        session,
+        f"summary:{symbol}",
+        get_settings().fundamentals_cache_ttl_seconds,
+        lambda: yahoo.fetch_quote_summary(symbol, SUMMARY_MODULES),
     )
-    previous = (
-        price.get("regularMarketPreviousClose")
-        or details.get("previousClose")
-        or meta.get("previousClose")
-        or meta.get("chartPreviousClose")
-    )
-    change = price.get("regularMarketChange")
-    if change is None and current is not None and previous:
-        change = current - previous
-    change_percent = price.get("regularMarketChangePercent")
-    if change_percent is None and change is not None and previous:
-        change_percent = (change / previous) * 100
 
+
+def _quote(symbol: str, chart: dict, summary: dict) -> dict:
+    """Price facts. The price and its change come from the chart, which refreshes far
+    more often than the fundamentals and works without them."""
+    meta = chart["meta"]
+    points = chart["points"]
+    price = summary.get("price") or {}
+    details = summary.get("summaryDetail") or {}
+
+    current = meta["price"] if meta["price"] is not None else points[-1]["close"]
+    previous = points[-2]["close"]
     return {
         "symbol": symbol,
-        "name": price.get("longName") or price.get("shortName") or meta.get("name") or symbol,
-        "exchange": price.get("exchangeName") or meta.get("exchangeName"),
-        "fullExchangeName": price.get("fullExchangeName") or meta.get("fullExchangeName"),
-        "currency": price.get("currency") or meta.get("currency"),
-        "regularMarketPrice": current,
+        "name": price.get("longName") or meta["name"] or symbol,
+        "exchange": meta["exchange"],
+        "type": meta["instrumentType"],
+        "currency": meta["currency"],
+        "price": current,
+        "time": meta["time"],
         "previousClose": previous,
-        "dayChange": change,
-        "dayChangePercent": change_percent,
-        "marketCap": price.get("marketCap") or key_stats.get("marketCap"),
-        "trailingPE": details.get("trailingPE") or key_stats.get("trailingPE"),
-        "dividendYield": details.get("dividendYield"),
-        "fiftyTwoWeekHigh": details.get("fiftyTwoWeekHigh") or meta.get("fiftyTwoWeekHigh"),
-        "fiftyTwoWeekLow": details.get("fiftyTwoWeekLow") or meta.get("fiftyTwoWeekLow"),
-        "volume": price.get("regularMarketVolume") or meta.get("regularMarketVolume"),
+        "dayChange": current - previous,
+        "dayChangePercent": (current / previous - 1) * 100 if previous else None,
+        "open": points[-1]["open"],
+        "dayHigh": meta["dayHigh"],
+        "dayLow": meta["dayLow"],
+        "fiftyTwoWeekHigh": meta["fiftyTwoWeekHigh"],
+        "fiftyTwoWeekLow": meta["fiftyTwoWeekLow"],
+        "volume": meta["volume"],
         "averageVolume": details.get("averageVolume"),
-        "targetMeanPrice": financial_data.get("targetMeanPrice"),
+        "marketCap": price.get("marketCap"),
+        "marketCapCurrency": price.get("currency"),
     }
 
 
-def _date_to_unix(as_of_date: str | None) -> int | None:
-    try:
-        return int(
-            datetime.strptime(as_of_date, "%Y-%m-%d").replace(tzinfo=UTC).timestamp()
-        )
-    except (TypeError, ValueError):
+def _profile(summary: dict) -> dict | None:
+    profile = summary.get("summaryProfile") or {}
+    if not profile.get("longBusinessSummary") and not profile.get("sector"):
         return None
+    return {
+        "summary": profile.get("longBusinessSummary"),
+        "sector": profile.get("sector"),
+        "industry": profile.get("industry"),
+        "employees": profile.get("fullTimeEmployees"),
+        "country": profile.get("country"),
+        "website": profile.get("website"),
+    }
 
 
-def _metric_key(base: str) -> str:
-    # Lowercase the leading char for normal words (TotalRevenue -> totalRevenue)
-    # but leave leading acronyms intact (EBITDA stays EBITDA).
-    if len(base) >= 2 and base[1].isupper():
-        return base
-    return base[:1].lower() + base[1:]
+def _stats(summary: dict) -> dict:
+    details = summary.get("summaryDetail") or {}
+    key_stats = summary.get("defaultKeyStatistics") or {}
+    financial = summary.get("financialData") or {}
+    return {
+        "trailingPE": details.get("trailingPE"),
+        "forwardPE": key_stats.get("forwardPE"),
+        "priceToBook": key_stats.get("priceToBook"),
+        "eps": key_stats.get("trailingEps"),
+        "dividendYield": details.get("dividendYield"),
+        "beta": key_stats.get("beta"),
+        "grossMargin": financial.get("grossMargins"),
+        "operatingMargin": financial.get("operatingMargins"),
+        "profitMargin": financial.get("profitMargins"),
+        "returnOnEquity": financial.get("returnOnEquity"),
+        "revenueGrowth": financial.get("revenueGrowth"),
+        "sharesOutstanding": key_stats.get("sharesOutstanding"),
+        "shortPercentOfFloat": key_stats.get("shortPercentOfFloat"),
+    }
 
 
-def _statement_rows(
-    timeseries: dict[str, list[dict]], prefix: str, metrics: list[str]
-) -> list[dict]:
-    """Build period rows for one statement from timeseries data.
+def _analysts(summary: dict) -> dict | None:
+    financial = summary.get("financialData") or {}
+    trend = ((summary.get("recommendationTrend") or {}).get("trend") or [{}])[0]
+    ratings = {
+        key: trend.get(key) or 0 for key in ("strongBuy", "buy", "hold", "sell", "strongSell")
+    }
+    if financial.get("targetMeanPrice") is None and not any(ratings.values()):
+        return None
+    return {
+        "targetLow": financial.get("targetLowPrice"),
+        "targetMean": financial.get("targetMeanPrice"),
+        "targetHigh": financial.get("targetHighPrice"),
+        "ratings": ratings,
+    }
 
-    Only metrics that returned data are included as columns, preserving the order
-    in ``metrics``. Rows are one per reporting period, most recent first, each
-    keyed by ``endDate`` plus the present metric keys.
-    """
-    per_metric: dict[str, dict[str, float | None]] = {}
-    present: list[str] = []
-    dates: set[str] = set()
-    for base in metrics:
-        points = timeseries.get(f"{prefix}{base}") or []
-        by_date = {
-            point["date"]: point.get("value")
-            for point in points
-            if point.get("date") is not None
-        }
-        if not by_date:
-            continue
-        present.append(base)
-        per_metric[base] = by_date
-        dates.update(by_date)
 
-    rows = []
-    for as_of_date in sorted(dates, reverse=True):
-        row: dict = {"endDate": _date_to_unix(as_of_date)}
-        for base in present:
-            row[_metric_key(base)] = per_metric[base].get(as_of_date)
-        rows.append(row)
-    return rows
+def _earnings(summary: dict) -> dict | None:
+    calendar = (summary.get("calendarEvents") or {}).get("earnings") or {}
+    next_dates = calendar.get("earningsDate") or []
+    quarterly = ((summary.get("earnings") or {}).get("earningsChart") or {}).get("quarterly") or []
+    history = [
+        {"quarter": item["date"], "actual": item["actual"], "estimate": item["estimate"]}
+        for item in quarterly
+        if item.get("actual") is not None and item.get("estimate") is not None
+    ]
+    if not next_dates and not history:
+        return None
+    return {
+        "nextDate": next_dates[0] if next_dates else None,
+        "nextIsEstimate": bool(calendar.get("isEarningsDateEstimate")),
+        "history": history,
+    }
 
 
 @router.get("/search")
@@ -207,17 +170,14 @@ def search(
     _current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    query = _search_query(q)
-    settings = get_settings()
-    key = f"search:{query.lower()}"
-    cached = stock_cache.get_json(session, key, settings.search_cache_ttl_seconds)
-    if isinstance(cached, dict) and (cached.get("quotes") or cached.get("news")):
-        return cached
-    data = yahoo.search_symbols(query)
-    if data is None:
-        return {"quotes": [], "news": []}
-    stock_cache.set_json(session, key, data)
-    return data
+    query = _clean(q)
+    data = stock_cache.cached_or_fetch(
+        session,
+        f"search:{query.lower()}",
+        get_settings().search_cache_ttl_seconds,
+        lambda: yahoo.search_symbols(query),
+    )
+    return data or {"quotes": []}
 
 
 @router.get("/stocks/{symbol}")
@@ -228,23 +188,22 @@ def stock_overview(
     _current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    normalized = _symbol(symbol)
-    chart = _cached_chart(session, normalized, "5d", "1d")
+    normalized = _clean(symbol).upper()
+    chart = _cached_chart(session, normalized, "2y")
     if not chart:
         raise HTTPException(404, "Stock not found")
 
     summary = _cached_summary(session, normalized)
+    available = summary is not None
+    summary = summary or {}
     return {
-        "quote": _quote_from(chart, summary, normalized),
-        "profile": (summary or {}).get("summaryProfile") or (summary or {}).get("assetProfile"),
-        "keyStats": (summary or {}).get("defaultKeyStatistics"),
-        "financialData": (summary or {}).get("financialData"),
-        "calendar": (summary or {}).get("calendarEvents"),
-        "recommendation": (summary or {}).get("recommendationTrend"),
-        "earnings": (summary or {}).get("earnings"),
-        "earningsTrend": (summary or {}).get("earningsTrend"),
-        "currency": _quote_from(chart, summary, normalized).get("currency"),
-        "fundamentalsAvailable": summary is not None,
+        "quote": _quote(normalized, chart, summary),
+        "profile": _profile(summary),
+        "stats": _stats(summary),
+        "analysts": _analysts(summary),
+        "earnings": _earnings(summary),
+        "technicals": compute_technicals(chart["points"]),
+        "fundamentalsAvailable": available,
     }
 
 
@@ -253,16 +212,14 @@ def stock_overview(
 def stock_chart(
     request: Request,
     symbol: str,
-    range_: str = Query(default="1y", alias="range", max_length=8),
-    interval: str = Query(default="1d", max_length=8),
+    range_: ChartRange = Query(default="2y", alias="range"),
     _current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    normalized = _symbol(symbol)
-    data = _cached_chart(session, normalized, range_, interval)
+    data = _cached_chart(session, _clean(symbol).upper(), range_)
     if not data:
-        raise HTTPException(404, "Stock chart not found")
-    return {**data, "technicals": compute_technicals(data["ohlc"])}
+        raise HTTPException(404, "No chart data for this range")
+    return {"points": data["points"], "timezone": data["meta"]["timezone"]}
 
 
 @router.get("/stocks/{symbol}/news")
@@ -273,17 +230,19 @@ def stock_news(
     _current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    normalized = _symbol(symbol)
-    settings = get_settings()
-    key = f"news:{normalized}"
-    cached = stock_cache.get_json(session, key, settings.news_cache_ttl_seconds)
-    if isinstance(cached, dict) and cached.get("news"):
-        return cached
-    data = yahoo.fetch_news(normalized)
-    if data is None:
-        return {"news": []}
-    stock_cache.set_json(session, key, data)
-    return data
+    normalized = _clean(symbol).upper()
+
+    def fetch() -> dict | None:
+        news = yahoo.fetch_news(normalized)
+        if news is None and (chart := _cached_chart(session, normalized, "2y")):
+            # Yahoo files most news under the U.S. symbol, so SAP.DE only finds it by name.
+            news = yahoo.fetch_news(chart["meta"]["name"] or normalized)
+        return news
+
+    data = stock_cache.cached_or_fetch(
+        session, f"news:{normalized}", get_settings().news_cache_ttl_seconds, fetch
+    )
+    return data or {"news": []}
 
 
 @router.get("/stocks/{symbol}/financials")
@@ -294,38 +253,14 @@ def stock_financials(
     _current_user: CurrentUser = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    normalized = _symbol(symbol)
-    settings = get_settings()
-    key = f"financials:{normalized}"
-    cached = stock_cache.get_json(session, key, settings.fundamentals_cache_ttl_seconds)
-    if isinstance(cached, dict):
-        return cached
+    normalized = _clean(symbol).upper()
 
-    types = [
-        f"{prefix}{base}"
-        for prefix in ("annual", "quarterly")
-        for base in STATEMENT_METRICS
-    ]
-    timeseries = yahoo.fetch_fundamentals_timeseries(normalized, types)
-    if timeseries is None:
-        return {
-            "financialsAvailable": False,
-            "incomeAnnual": [],
-            "incomeQuarterly": [],
-            "balanceAnnual": [],
-            "balanceQuarterly": [],
-            "cashflowAnnual": [],
-            "cashflowQuarterly": [],
-        }
+    def fetch() -> dict | None:
+        timeseries = yahoo.fetch_fundamentals_timeseries(normalized, YAHOO_TYPES)
+        return build_statements(timeseries) if timeseries else None
 
-    data = {
-        "financialsAvailable": True,
-        "incomeAnnual": _statement_rows(timeseries, "annual", INCOME_METRICS),
-        "incomeQuarterly": _statement_rows(timeseries, "quarterly", INCOME_METRICS),
-        "balanceAnnual": _statement_rows(timeseries, "annual", BALANCE_METRICS),
-        "balanceQuarterly": _statement_rows(timeseries, "quarterly", BALANCE_METRICS),
-        "cashflowAnnual": _statement_rows(timeseries, "annual", CASHFLOW_METRICS),
-        "cashflowQuarterly": _statement_rows(timeseries, "quarterly", CASHFLOW_METRICS),
+    return {
+        "statements": stock_cache.cached_or_fetch(
+            session, f"statements:{normalized}", get_settings().fundamentals_cache_ttl_seconds, fetch
+        )
     }
-    stock_cache.set_json(session, key, data)
-    return data

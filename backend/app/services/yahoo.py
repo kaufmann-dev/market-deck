@@ -1,7 +1,7 @@
 """Yahoo Finance chart/search/summary fetching.
 
-Fetches daily adjusted closes directly from the chart endpoint in parallel —
-see docs/bugs/slow-global-ticker-loading.md for why yfinance was dropped.
+Fetches daily adjusted closes directly from the chart endpoint in parallel;
+docs/bugs/slow-global-ticker-loading.md explains why not through yfinance.
 """
 import logging
 import math
@@ -26,11 +26,10 @@ from . import yahoo_auth
 
 logger = logging.getLogger(__name__)
 
+# Keep this minimal: Yahoo rate-limits requests that carry full browser headers.
 _HEADERS = {"User-Agent": "Mozilla/5.0"}
-_CHART_HEADERS = _HEADERS
 
 Series = list[dict]  # [{"date": "YYYY-MM-DD", "close": float}, ...]
-OhlcSeries = list[dict]  # [{"date": "YYYY-MM-DD", "open": float, ...}, ...]
 
 
 class PriceDownloadResult(dict):
@@ -99,7 +98,8 @@ def parse_chart_payload(payload) -> Series | None:
         if not math.isfinite(close_value):
             continue
         date = datetime.fromtimestamp(timestamp_value, tz).date().isoformat()
-        points.append({"date": date, "close": round(close_value, 4)})
+        # Significant digits, not decimals: a won is worth about 0.0007 dollars.
+        points.append({"date": date, "close": float(f"{close_value:.8g}")})
     return points if len(points) >= 2 else None
 
 
@@ -133,30 +133,26 @@ def _int_value(value) -> int | None:
 
 
 def normalize_chart_meta(meta) -> dict:
-    if not isinstance(meta, dict):
-        return {}
-    name = meta.get("longName") or meta.get("shortName") or meta.get("symbol")
+    meta = meta or {}
     return {
-        "symbol": meta.get("symbol"),
-        "name": name,
+        "name": meta.get("longName") or meta.get("shortName") or meta.get("symbol"),
         "currency": meta.get("currency"),
-        "exchangeName": meta.get("exchangeName"),
-        "fullExchangeName": meta.get("fullExchangeName"),
+        "exchange": meta.get("fullExchangeName") or meta.get("exchangeName"),
         "instrumentType": meta.get("instrumentType"),
-        "timezone": meta.get("exchangeTimezoneName") or meta.get("timezone"),
-        "regularMarketPrice": _number(meta.get("regularMarketPrice")),
-        "previousClose": _number(meta.get("previousClose") or meta.get("chartPreviousClose")),
-        "chartPreviousClose": _number(meta.get("chartPreviousClose")),
-        "regularMarketDayHigh": _number(meta.get("regularMarketDayHigh")),
-        "regularMarketDayLow": _number(meta.get("regularMarketDayLow")),
+        "timezone": meta.get("exchangeTimezoneName"),
+        "price": _number(meta.get("regularMarketPrice")),
+        "time": _int_value(meta.get("regularMarketTime")),
+        "dayHigh": _number(meta.get("regularMarketDayHigh")),
+        "dayLow": _number(meta.get("regularMarketDayLow")),
         "fiftyTwoWeekHigh": _number(meta.get("fiftyTwoWeekHigh")),
         "fiftyTwoWeekLow": _number(meta.get("fiftyTwoWeekLow")),
-        "regularMarketVolume": _int_value(meta.get("regularMarketVolume")),
-        "regularMarketTime": _int_value(meta.get("regularMarketTime")),
+        "volume": _int_value(meta.get("regularMarketVolume")),
     }
 
 
-def parse_chart_ohlc_payload(payload) -> dict | None:
+def parse_chart_ohlc_payload(payload, *, intraday: bool = False) -> dict | None:
+    """OHLCV points with `time` as an exchange-local ISO date, or as a Unix
+    timestamp for intraday charts, where a date would not tell the points apart."""
     chart = payload.get("chart") if isinstance(payload, dict) else None
     if not isinstance(chart, dict) or chart.get("error"):
         return None
@@ -166,40 +162,35 @@ def parse_chart_ohlc_payload(payload) -> dict | None:
         return None
 
     result = results[0]
-    timestamps = result.get("timestamp") or []
     quote_data = ((result.get("indicators") or {}).get("quote") or [{}])[0]
-    if not isinstance(quote_data, dict) or not timestamps:
-        return None
-
-    opens = quote_data.get("open") or []
-    highs = quote_data.get("high") or []
-    lows = quote_data.get("low") or []
-    closes = quote_data.get("close") or []
-    volumes = quote_data.get("volume") or []
+    fields = {
+        name: quote_data.get(name) or [] for name in ("open", "high", "low", "close", "volume")
+    }
     tz = _chart_timezone(result.get("meta"))
 
-    points: OhlcSeries = []
-    for i, timestamp in enumerate(timestamps):
-        close = _number(closes[i] if i < len(closes) else None)
+    points: dict[str | int, dict] = {}
+    for i, timestamp in enumerate(result.get("timestamp") or []):
+        values = {
+            name: _number(column[i] if i < len(column) else None)
+            for name, column in fields.items()
+        }
+        close = values["close"]
         if close is None:
             continue
-        try:
-            timestamp_value = int(timestamp)
-        except (TypeError, ValueError):
-            continue
-        date = datetime.fromtimestamp(timestamp_value, tz).date().isoformat()
-        points.append(
-            {
-                "date": date,
-                "open": _number(opens[i] if i < len(opens) else None),
-                "high": _number(highs[i] if i < len(highs) else None),
-                "low": _number(lows[i] if i < len(lows) else None),
-                "close": close,
-                "volume": _int_value(volumes[i] if i < len(volumes) else None),
-            }
-        )
+        time = timestamp if intraday else datetime.fromtimestamp(timestamp, tz).date().isoformat()
+        # Yahoo may append the live quote to a period that already has a point; the last one wins.
+        points[time] = {
+            "time": time,
+            "open": values["open"] if values["open"] is not None else close,
+            "high": values["high"] if values["high"] is not None else close,
+            "low": values["low"] if values["low"] is not None else close,
+            "close": close,
+            "volume": values["volume"] or 0,
+        }
 
-    return {"ohlc": points, "meta": normalize_chart_meta(result.get("meta"))} if len(points) >= 2 else None
+    if len(points) < 2:
+        return None
+    return {"points": list(points.values()), "meta": normalize_chart_meta(result.get("meta"))}
 
 
 def _simplify_yahoo_value(value):
@@ -214,33 +205,24 @@ def _simplify_yahoo_value(value):
     return value
 
 
-def _normalize_quote(item) -> dict:
-    if not isinstance(item, dict):
-        return {}
+def _normalize_quote(item: dict) -> dict:
     symbol = str(item.get("symbol") or "").strip().upper()
     return {
         "symbol": symbol,
-        "name": item.get("longname") or item.get("shortname") or item.get("name") or symbol,
+        "name": item.get("longname") or item.get("shortname") or symbol,
         "exchange": item.get("exchDisp") or item.get("exchange"),
-        "quoteType": item.get("quoteType") or item.get("typeDisp"),
         "type": item.get("typeDisp") or item.get("quoteType"),
-        "currency": item.get("currency"),
     }
 
 
-def _normalize_news(item) -> dict:
-    if not isinstance(item, dict):
-        return {}
-    thumbnail = None
-    resolutions = ((item.get("thumbnail") or {}).get("resolutions") or [])
-    if resolutions and isinstance(resolutions[0], dict):
-        thumbnail = resolutions[0].get("url")
+def _normalize_news(item: dict) -> dict:
+    resolutions = (item.get("thumbnail") or {}).get("resolutions") or []
     return {
         "title": item.get("title") or "",
         "publisher": item.get("publisher") or "",
         "link": item.get("link") or "",
         "publishedAt": _int_value(item.get("providerPublishTime")),
-        "thumbnail": thumbnail,
+        "thumbnail": resolutions[0].get("url") if resolutions else None,
     }
 
 
@@ -254,45 +236,63 @@ def _permanent_chart_failure(exc: Exception) -> bool:
     return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404
 
 
-def download_ohlc(symbol: str, range_: str = "1y", interval: str = "1d") -> dict | None:
-    params = {
-        "range": range_,
-        "interval": interval,
-        "events": "history",
-        "includeAdjustedClose": "true",
-    }
+def download_ohlc(symbol: str, range_: str, interval: str) -> dict | None:
+    params = {"range": range_, "interval": interval, "events": "history"}
     try:
-        with httpx.Client(headers=_CHART_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
+        with httpx.Client(headers=_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
             response = client.get(_chart_endpoint(symbol), params=params)
             response.raise_for_status()
-            return parse_chart_ohlc_payload(response.json())
+            return parse_chart_ohlc_payload(response.json(), intraday=interval.endswith("m"))
     except Exception as exc:
         logger.warning("Yahoo OHLC fetch failed for %s: %s", symbol, type(exc).__name__)
         return None
 
 
-def search_symbols(query: str) -> dict | None:
-    params = {
-        "q": query,
-        "quotesCount": 8,
-        "newsCount": 4,
-        "enableFuzzyQuery": "false",
-    }
+class YahooUnavailable(Exception):
+    """Yahoo did not answer, so nothing can be said about the symbol."""
+
+
+def lookup_symbol(symbol: str) -> dict | None:
+    """Name and trading currency of a symbol, or None if Yahoo does not know it."""
+    try:
+        with httpx.Client(headers=_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
+            response = client.get(_chart_endpoint(symbol), params={"range": "5d", "interval": "1d"})
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            meta = response.json()["chart"]["result"][0]["meta"]
+    except Exception as exc:
+        logger.warning("Yahoo symbol lookup failed for %s: %s", symbol, type(exc).__name__)
+        raise YahooUnavailable from exc
+    normalized = normalize_chart_meta(meta)
+    if not normalized["currency"]:
+        return None
+    return {"name": normalized["name"], "currency": normalized["currency"]}
+
+
+def _search(params: dict[str, Any]) -> dict | None:
     try:
         with httpx.Client(headers=_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
             response = client.get(YAHOO_SEARCH_URL, params=params)
             response.raise_for_status()
-            payload = response.json()
+            return response.json()
     except Exception as exc:
-        logger.warning("Yahoo search failed for %s: %s", query, type(exc).__name__)
+        logger.warning("Yahoo search failed for %s: %s", params["q"], type(exc).__name__)
         return None
 
-    quotes = [_normalize_quote(item) for item in payload.get("quotes") or []]
-    news = [_normalize_news(item) for item in payload.get("news") or []]
-    return {
-        "quotes": [quote for quote in quotes if quote.get("symbol")],
-        "news": [item for item in news if item.get("title")],
-    }
+
+def search_symbols(query: str) -> dict | None:
+    payload = _search({"q": query, "quotesCount": 8, "newsCount": 0, "enableFuzzyQuery": "false"})
+    quotes = [_normalize_quote(item) for item in (payload or {}).get("quotes") or []]
+    quotes = [item for item in quotes if item["symbol"]]
+    return {"quotes": quotes} if quotes else None
+
+
+def fetch_news(query: str) -> dict | None:
+    payload = _search({"q": query, "quotesCount": 0, "newsCount": 12})
+    news = [_normalize_news(item) for item in (payload or {}).get("news") or []]
+    news = [item for item in news if item["title"] and item["link"].startswith("https://")]
+    return {"news": news} if news else None
 
 
 def fetch_quote_summary(symbol: str, modules: list[str]) -> dict | None:
@@ -331,9 +331,10 @@ def fetch_fundamentals_timeseries(
     """Fetch statement line items from Yahoo's fundamentals-timeseries endpoint.
 
     Returns a mapping of Yahoo type name (e.g. ``annualTotalRevenue``) to a list
-    of ``{"date": "YYYY-MM-DD", "value": float | None}`` points, or ``None`` when
-    the request fails. The quoteSummary ``*History`` modules no longer populate
-    detailed line items, so this endpoint is the source for full statements.
+    of ``{"date": "YYYY-MM-DD", "value": float | None, "currency": str | None}``
+    points, or ``None`` when the request fails. Types without data map to an empty
+    list. The quoteSummary ``*History`` modules no longer populate detailed line
+    items, so this endpoint is the source for full statements.
     """
     if not types:
         return {}
@@ -378,23 +379,15 @@ def fetch_fundamentals_timeseries(
                 continue
             reported = point.get("reportedValue")
             value = reported.get("raw") if isinstance(reported, dict) else reported
-            points.append({"date": point.get("asOfDate"), "value": value})
+            points.append(
+                {
+                    "date": point.get("asOfDate"),
+                    "value": value,
+                    "currency": point.get("currencyCode"),
+                }
+            )
         out[type_name] = points
     return out
-
-
-def fetch_news(symbol: str) -> dict | None:
-    params = {"q": symbol, "quotesCount": 0, "newsCount": 12}
-    try:
-        with httpx.Client(headers=_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
-            response = client.get(YAHOO_SEARCH_URL, params=params)
-            response.raise_for_status()
-            payload = response.json()
-    except Exception as exc:
-        logger.warning("Yahoo news fetch failed for %s: %s", symbol, type(exc).__name__)
-        return None
-    news = [_normalize_news(item) for item in payload.get("news") or []]
-    return {"news": [item for item in news if item.get("title")]}
 
 
 def download_prices(tickers: list[str]) -> PriceDownloadResult:
@@ -405,7 +398,7 @@ def download_prices(tickers: list[str]) -> PriceDownloadResult:
     permanent_failures: set[str] = set()
 
     executor = ThreadPoolExecutor(max_workers=min(PRICE_FETCH_MAX_WORKERS, len(tickers)))
-    with httpx.Client(headers=_CHART_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
+    with httpx.Client(headers=_HEADERS, timeout=PRICE_FETCH_TIMEOUT_SECONDS) as client:
         futures = {
             executor.submit(_fetch_one, client, ticker): ticker
             for ticker in tickers

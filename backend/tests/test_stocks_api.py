@@ -5,6 +5,9 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import respx
+from sqlalchemy import text
+
+from app.db import session_factory
 
 CHART_URL = re.compile(r"https://query1\.finance\.yahoo\.com/v8/finance/chart/(?P<symbol>[^?]+)")
 SEARCH_URL = re.compile(r"https://query1\.finance\.yahoo\.com/v1/finance/search")
@@ -34,7 +37,7 @@ def chart_payload(symbol="AAPL", count=260):
                         "fullExchangeName": "NasdaqGS",
                         "exchangeTimezoneName": "UTC",
                         "regularMarketPrice": closes[-1],
-                        "chartPreviousClose": closes[-2],
+                        "chartPreviousClose": closes[0],
                         "fiftyTwoWeekHigh": closes[-1] + 1,
                         "fiftyTwoWeekLow": closes[0] - 1,
                         "regularMarketVolume": 123456,
@@ -71,7 +74,7 @@ def summary_payload(symbol="AAPL"):
                         "regularMarketPrice": {"raw": 359.0},
                         "regularMarketPreviousClose": {"raw": 358.0},
                         "regularMarketChange": {"raw": 1.0},
-                        "regularMarketChangePercent": {"raw": 0.28},
+                        "regularMarketChangePercent": {"raw": 0.0028},
                         "marketCap": {"raw": 3000000000000},
                         "exchangeName": "NMS",
                     },
@@ -88,10 +91,15 @@ def summary_payload(symbol="AAPL"):
                         "targetMeanPrice": {"raw": 370.0},
                         "recommendationMean": {"raw": 1.8},
                     },
-                    "calendarEvents": {"earnings": {"earningsDate": [{"fmt": "2026-08-01"}]}},
+                    "calendarEvents": {"earnings": {"earningsDate": [{"raw": 1785542400}]}},
                     "recommendationTrend": {"trend": [{"period": "0m", "strongBuy": 8}]},
-                    "earnings": {"financialsChart": {"yearly": []}},
-                    "earningsTrend": {"trend": []},
+                    "earnings": {
+                        "earningsChart": {
+                            "quarterly": [
+                                {"date": "1Q2026", "actual": {"raw": 1.6}, "estimate": {"raw": 1.5}}
+                            ]
+                        }
+                    },
                 }
             ],
             "error": None,
@@ -127,7 +135,7 @@ def _ts_block(type_name, points):
     return {
         "meta": {"symbol": ["AAPL"], "type": [type_name]},
         type_name: [
-            {"asOfDate": date, "reportedValue": {"raw": value, "fmt": str(value)}}
+            {"asOfDate": date, "currencyCode": "USD", "reportedValue": {"raw": value, "fmt": str(value)}}
             for date, value in points
         ],
     }
@@ -137,7 +145,9 @@ def financials_payload():
     return {
         "timeseries": {
             "result": [
-                _ts_block("annualTotalRevenue", [("2024-12-31", 20), ("2025-12-31", 30)]),
+                # What Yahoo really sends: an empty block for the reported total.
+                {"meta": {"symbol": ["AAPL"], "type": ["annualTotalRevenue"]}},
+                _ts_block("annualOperatingRevenue", [("2024-12-31", 20), ("2025-12-31", 30)]),
                 _ts_block("annualNetIncome", [("2024-12-31", 5), ("2025-12-31", 8)]),
                 _ts_block("quarterlyTotalRevenue", [("2025-09-30", 9)]),
                 _ts_block("annualTotalAssets", [("2025-12-31", 100)]),
@@ -196,7 +206,6 @@ def test_search_shape(client, admin_headers):
     body = response.json()
     assert body["quotes"][0]["symbol"] == "AAPL"
     assert body["quotes"][0]["name"] == "Apple Inc."
-    assert body["news"][0]["title"] == "Apple headline"
     assert routes["search"].call_count == 1
 
 
@@ -217,7 +226,7 @@ def test_search_upstream_failure_is_not_cached(client, admin_headers):
         second = client.get("/api/search?q=AAPL", headers=admin_headers)
 
     assert first.status_code == 200
-    assert first.json() == {"quotes": [], "news": []}
+    assert first.json() == {"quotes": []}
     assert second.status_code == 200
     assert second.json()["quotes"][0]["symbol"] == "AAPL"
     assert search_route.call_count == 2
@@ -240,7 +249,7 @@ def test_empty_search_response_is_refetched(client, admin_headers):
         second = client.get("/api/search?q=AAPL", headers=admin_headers)
 
     assert first.status_code == 200
-    assert first.json() == {"quotes": [], "news": []}
+    assert first.json() == {"quotes": []}
     assert second.status_code == 200
     assert second.json()["quotes"][0]["symbol"] == "AAPL"
     assert search_route.call_count == 2
@@ -253,9 +262,17 @@ def test_overview_with_fundamentals(client, admin_headers):
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["quote"]["symbol"] == "AAPL"
-    assert body["quote"]["regularMarketPrice"] == 359.0
+    assert body["quote"]["price"] == 359.0
     assert body["profile"]["sector"] == "Technology"
-    assert body["keyStats"]["beta"] == 1.2
+    assert body["stats"]["beta"] == 1.2
+    assert body["analysts"]["targetMean"] == 370.0
+    assert body["analysts"]["ratings"]["strongBuy"] == 8
+    assert body["earnings"] == {
+        "nextDate": 1785542400,
+        "nextIsEstimate": False,
+        "history": [{"quarter": "1Q2026", "actual": 1.6, "estimate": 1.5}],
+    }
+    assert body["technicals"]["sma200"] == 259.5
     assert body["fundamentalsAvailable"] is True
 
 
@@ -269,7 +286,10 @@ def test_overview_graceful_when_fundamentals_unavailable(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["quote"]["symbol"] == "AAPL"
-    assert body["quote"]["regularMarketPrice"] == 359
+    assert body["quote"]["price"] == 359
+    # Measured from the previous close, in percent, with or without fundamentals.
+    assert body["quote"]["dayChange"] == 1
+    assert body["quote"]["dayChangePercent"] == pytest.approx(0.2793, abs=1e-4)
     assert body["fundamentalsAvailable"] is False
     assert body["profile"] is None
 
@@ -279,22 +299,19 @@ def test_financials_from_timeseries(client, admin_headers):
         install_yahoo_mocks(mock)
         response = client.get("/api/stocks/AAPL/financials", headers=admin_headers)
     assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["financialsAvailable"] is True
+    statements = response.json()["statements"]
+    assert statements["currency"] == "USD"
 
-    income = body["incomeAnnual"]
-    assert [row["endDate"] for row in income] == [
-        int(datetime(2025, 12, 31, tzinfo=UTC).timestamp()),
-        int(datetime(2024, 12, 31, tzinfo=UTC).timestamp()),
+    annual = statements["annual"]
+    assert annual["dates"] == ["2024-12-31", "2025-12-31"]
+    # Lines without any data are left out.
+    assert annual["income"] == [
+        {"key": "revenue", "label": "Revenue", "values": [20, 30]},
+        {"key": "netIncome", "label": "Net income", "values": [5, 8]},
     ]
-    assert income[0]["totalRevenue"] == 30
-    assert income[0]["netIncome"] == 8
-    # Metrics with no data are omitted rather than rendered as empty columns.
-    assert "costOfRevenue" not in income[0]
-
-    assert body["balanceAnnual"][0]["totalAssets"] == 100
-    assert body["cashflowAnnual"][0]["operatingCashFlow"] == 40
-    assert len(body["incomeQuarterly"]) == 1
+    assert annual["balance"][0]["values"] == [None, 100]
+    assert annual["cashflow"][0]["values"] == [None, 40]
+    assert statements["quarterly"]["dates"] == ["2025-09-30"]
 
 
 def test_financials_unavailable_when_upstream_fails(client, admin_headers):
@@ -302,26 +319,53 @@ def test_financials_unavailable_when_upstream_fails(client, admin_headers):
         install_yahoo_mocks(mock, crumb_status=404)
         response = client.get("/api/stocks/AAPL/financials", headers=admin_headers)
     assert response.status_code == 200, response.text
-    body = response.json()
-    assert body["financialsAvailable"] is False
-    assert body["incomeAnnual"] == []
+    assert response.json() == {"statements": None}
 
 
-def test_chart_and_technicals(client, admin_headers):
+def test_chart(client, admin_headers):
     with respx.mock(assert_all_called=False) as mock:
         routes = install_yahoo_mocks(mock)
-        response = client.get("/api/stocks/AAPL/chart?range=1y&interval=1d", headers=admin_headers)
-    assert response.status_code == 200, response.text
-    body = response.json()
-    assert len(body["ohlc"]) == 260
-    assert body["meta"]["currency"] == "USD"
-    assert body["technicals"]["sma20"] == 349.5
-    assert body["technicals"]["rsi14"] == 100.0
-    assert routes["chart"].call_count == 1
+        daily = client.get("/api/stocks/AAPL/chart?range=2y", headers=admin_headers)
+        client.get("/api/stocks/AAPL/chart?range=2y", headers=admin_headers)
+        assert routes["chart"].call_count == 1
+        intraday = client.get("/api/stocks/AAPL/chart?range=1d", headers=admin_headers)
+        invalid = client.get("/api/stocks/AAPL/chart?range=7y", headers=admin_headers)
+    assert daily.json()["points"][0] == {
+        "time": "2025-07-01", "open": 99, "high": 101, "low": 98, "close": 100, "volume": 1000
+    }
+    assert isinstance(intraday.json()["points"][0]["time"], int)
+    assert invalid.status_code == 422
+
+
+def test_expired_payload_is_served_while_yahoo_is_down(client, admin_headers):
+    with respx.mock(assert_all_called=False) as mock:
+        install_yahoo_mocks(mock)
+        client.get("/api/stocks/AAPL/chart", headers=admin_headers)
+    with session_factory()() as session:
+        session.execute(text("UPDATE yahoo_cache SET cached_at = cached_at - interval '1 day'"))
+        session.commit()
+    with respx.mock as mock:
+        mock.route(url__regex=CHART_URL).mock(side_effect=httpx.ConnectError("down"))
+        response = client.get("/api/stocks/AAPL/chart", headers=admin_headers)
+    assert len(response.json()["points"]) == 260
+
+
+def test_news_falls_back_to_the_company_name(client, admin_headers):
+    with respx.mock(assert_all_called=False) as mock:
+        install_yahoo_mocks(mock)
+
+        def by_name_only(request):
+            found = request.url.params["q"] == "Apple Inc."
+            return httpx.Response(200, json={"news": search_payload()["news"] if found else []})
+
+        mock.route(url__regex=SEARCH_URL).side_effect = by_name_only
+        response = client.get("/api/stocks/APC.DE/news", headers=admin_headers)
+    assert response.json()["news"][0]["title"] == "Apple headline"
 
 
 def test_news_upstream_failure_is_not_cached(client, admin_headers):
     with respx.mock(assert_all_called=False) as mock:
+        mock.route(url__regex=CHART_URL).return_value = httpx.Response(404)
         news_route = mock.route(url__regex=SEARCH_URL)
         calls = 0
 
@@ -330,29 +374,6 @@ def test_news_upstream_failure_is_not_cached(client, admin_headers):
             calls += 1
             if calls == 1:
                 return httpx.Response(429, text="Too Many Requests")
-            return httpx.Response(200, json={"news": search_payload()["news"]})
-
-        news_route.side_effect = news_responder
-        first = client.get("/api/stocks/AAPL/news", headers=admin_headers)
-        second = client.get("/api/stocks/AAPL/news", headers=admin_headers)
-
-    assert first.status_code == 200
-    assert first.json() == {"news": []}
-    assert second.status_code == 200
-    assert second.json()["news"][0]["title"] == "Apple headline"
-    assert news_route.call_count == 2
-
-
-def test_empty_news_response_is_refetched(client, admin_headers):
-    with respx.mock(assert_all_called=False) as mock:
-        news_route = mock.route(url__regex=SEARCH_URL)
-        calls = 0
-
-        def news_responder(request):
-            nonlocal calls
-            calls += 1
-            if calls == 1:
-                return httpx.Response(200, json={"news": []})
             return httpx.Response(200, json={"news": search_payload()["news"]})
 
         news_route.side_effect = news_responder
