@@ -1,14 +1,18 @@
 """Watchlist, ticker, and tag CRUD endpoints."""
+import re
+from itertools import count
+
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import delete, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from ..db import get_session
 from ..models import Ticker, Watchlist, WatchlistTag
 from ..schemas import CurrentUser, TagUpdate, TickerCreate, TickerUpdate, WatchlistCreate, WatchlistUpdate
 from ..security import require_admin
-from ..seed import normalize_category, normalize_tag
+from ..services import yahoo
+from ..services.tags import normalize_category, normalize_tag, tag_color_defaults
 
 router = APIRouter(prefix="/api")
 
@@ -20,18 +24,32 @@ def _get_watchlist(session: Session, slug: str) -> Watchlist:
     return watchlist
 
 
-def _require_watchlist_tag(session: Session, watchlist_id: int, tag: str) -> str:
-    normalized_tag = normalize_tag(tag)
-    if not normalized_tag:
-        raise HTTPException(400, "Tag is required")
-    exists = session.scalars(
-        select(WatchlistTag.id).where(
-            WatchlistTag.watchlist_id == watchlist_id, WatchlistTag.tag == normalized_tag
+def _ensure_tag(session: Session, watchlist_id: int, tag: str) -> str:
+    """Normalize a tag and create it for the list on first use. Empty means untagged."""
+    name = normalize_tag(tag)
+    if name:
+        next_order = select(func.coalesce(func.max(WatchlistTag.sort_order), -1) + 1).where(
+            WatchlistTag.watchlist_id == watchlist_id
         )
-    ).first()
-    if not exists:
-        raise HTTPException(400, f"Tag '{normalized_tag}' is not defined for this list")
-    return normalized_tag
+        session.execute(
+            pg_insert(WatchlistTag)
+            .values(
+                watchlist_id=watchlist_id,
+                tag=name,
+                sort_order=next_order.scalar_subquery(),
+                **tag_color_defaults(name),
+            )
+            .on_conflict_do_nothing(index_elements=["watchlist_id", "tag"])
+        )
+    return name
+
+
+def _free_slug(session: Session, short_name: str) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", short_name.lower()).strip("-") or "list"
+    taken = set(session.scalars(select(Watchlist.slug).where(Watchlist.slug.startswith(base))))
+    if base not in taken:
+        return base
+    return next(slug for n in count(2) if (slug := f"{base}-{n}") not in taken)
 
 
 @router.post("/lists")
@@ -41,21 +59,16 @@ def create_list(
     session: Session = Depends(get_session),
 ):
     watchlist = Watchlist(
-        slug=body.slug,
+        slug=_free_slug(session, body.short_name),
         name=body.name,
         short_name=body.short_name,
         category=normalize_category(body.category),
         description=body.description,
-        currency=body.currency,
         show_tag=body.show_tag,
     )
     session.add(watchlist)
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(400, f"Slug '{body.slug}' already exists") from None
-    return {"id": watchlist.id, "slug": body.slug}
+    session.commit()
+    return {"slug": watchlist.slug}
 
 
 @router.put("/lists/{slug}")
@@ -98,17 +111,29 @@ def add_ticker(
     current_user: CurrentUser = Depends(require_admin),
     session: Session = Depends(get_session),
 ):
+    """Add a symbol. Its name and currency come from Yahoo: a wrong currency would
+    silently distort every converted price."""
     watchlist = _get_watchlist(session, slug)
-    tag = _require_watchlist_tag(session, watchlist.id, body.tag)
+    symbol = "".join(body.symbol.split()).upper()
+    exists = select(Ticker.id).where(Ticker.watchlist_id == watchlist.id, Ticker.symbol == symbol)
+    if session.scalars(exists).first():
+        raise HTTPException(409, f"{symbol} is already in this list")
+    try:
+        listing = yahoo.lookup_symbol(symbol)
+    except yahoo.YahooUnavailable:
+        raise HTTPException(502, "Yahoo Finance did not answer. Try again in a moment.") from None
+    if not listing:
+        raise HTTPException(404, f"Yahoo Finance does not know the symbol {symbol}")
+
     max_order = session.scalar(
         select(func.coalesce(func.max(Ticker.sort_order), -1)).where(Ticker.watchlist_id == watchlist.id)
     )
     ticker = Ticker(
         watchlist_id=watchlist.id,
-        symbol=body.symbol,
-        name=body.name,
-        tag=tag,
-        currency=body.currency,
+        symbol=symbol,
+        name=listing["name"],
+        tag=_ensure_tag(session, watchlist.id, body.tag),
+        currency=listing["currency"],
         sort_order=max_order + 1,
     )
     session.add(ticker)
@@ -131,7 +156,7 @@ def update_ticker(
     if not updates:
         raise HTTPException(400, "No fields to update")
     if "tag" in updates:
-        updates["tag"] = _require_watchlist_tag(session, ticker.watchlist_id, updates["tag"])
+        updates["tag"] = _ensure_tag(session, ticker.watchlist_id, updates["tag"])
 
     for key, value in updates.items():
         setattr(ticker, key, value)
@@ -151,41 +176,6 @@ def delete_ticker(
     session.delete(ticker)
     session.commit()
     return {"ok": True}
-
-
-@router.post("/lists/{slug}/tags")
-def create_list_tag(
-    slug: str,
-    body: TagUpdate,
-    current_user: CurrentUser = Depends(require_admin),
-    session: Session = Depends(get_session),
-):
-    normalized_tag = normalize_tag(body.tag or "")
-    if not normalized_tag:
-        raise HTTPException(400, "Tag is required")
-
-    watchlist = _get_watchlist(session, slug)
-    max_order = session.scalar(
-        select(func.coalesce(func.max(WatchlistTag.sort_order), -1)).where(
-            WatchlistTag.watchlist_id == watchlist.id
-        )
-    )
-    session.add(
-        WatchlistTag(
-            watchlist_id=watchlist.id,
-            tag=normalized_tag,
-            bg=body.bg,
-            text=body.text,
-            border=body.border,
-            sort_order=max_order + 1,
-        )
-    )
-    try:
-        session.commit()
-    except IntegrityError:
-        session.rollback()
-        raise HTTPException(400, f"Tag '{normalized_tag}' already exists for this list") from None
-    return {"tag": normalized_tag}
 
 
 @router.put("/lists/{slug}/tags/{tag}")
@@ -219,21 +209,16 @@ def delete_list_tag(
     current_user: CurrentUser = Depends(require_admin),
     session: Session = Depends(get_session),
 ):
-    normalized_tag = normalize_tag(tag)
+    """Delete a tag and leave the tickers that used it untagged."""
+    name = normalize_tag(tag)
     watchlist = _get_watchlist(session, slug)
-    in_use = session.scalar(
-        select(func.count()).select_from(Ticker).where(
-            Ticker.watchlist_id == watchlist.id, Ticker.tag == normalized_tag
-        )
-    )
-    if in_use > 0:
-        raise HTTPException(400, "Cannot delete a tag while tickers use it")
     result = session.execute(
-        delete(WatchlistTag).where(
-            WatchlistTag.watchlist_id == watchlist.id, WatchlistTag.tag == normalized_tag
-        )
+        delete(WatchlistTag).where(WatchlistTag.watchlist_id == watchlist.id, WatchlistTag.tag == name)
     )
     if result.rowcount == 0:
         raise HTTPException(404, "Tag not found")
+    session.execute(
+        update(Ticker).where(Ticker.watchlist_id == watchlist.id, Ticker.tag == name).values(tag="")
+    )
     session.commit()
     return {"ok": True}

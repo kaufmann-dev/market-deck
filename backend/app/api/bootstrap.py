@@ -34,7 +34,6 @@ def api_init(
             "shortName": wl.short_name,
             "category": wl.category,
             "description": wl.description,
-            "currency": wl.currency,
             "showTag": bool(wl.show_tag),
             "tags": [
                 {"tag": t.tag, "bg": t.bg, "text": t.text, "border": t.border, "sortOrder": t.sort_order}
@@ -48,14 +47,6 @@ def api_init(
         for wl in watchlists
     }
     return {"settings": _settings_map(session), "lists": lists}
-
-
-@router.get("/settings")
-def get_settings_endpoint(
-    current_user: CurrentUser = Depends(get_current_user),
-    session: Session = Depends(get_session),
-):
-    return _settings_map(session)
 
 
 @router.put("/settings/{key}")

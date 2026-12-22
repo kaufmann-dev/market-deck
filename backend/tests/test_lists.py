@@ -1,20 +1,30 @@
 import pytest
 
-NEW_LIST = {"slug": "test-list", "name": "Test List", "short_name": "Test"}
+from app.services import yahoo
+
+NEW_LIST = {"name": "Test List", "short_name": "Test List"}
+
+
+@pytest.fixture(autouse=True)
+def listings(monkeypatch):
+    known = {
+        "AAPL": {"name": "Apple Inc.", "currency": "USD"},
+        "MSFT": {"name": "Microsoft", "currency": "USD"},
+        "HSBA.L": {"name": "HSBC Holdings plc", "currency": "GBp"},
+    }
+    monkeypatch.setattr(yahoo, "lookup_symbol", known.get)
+
+
+def _add(client, admin_headers, **body):
+    return client.post("/api/lists/test-list/tickers", headers=admin_headers, json=body)
+
+
+def _list(client, admin_headers, slug="test-list"):
+    return client.get("/api/init", headers=admin_headers).json()["lists"][slug]
 
 
 def _create_list(client, admin_headers, **overrides):
     response = client.post("/api/lists", headers=admin_headers, json={**NEW_LIST, **overrides})
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def _add_tag(client, admin_headers, slug="test-list", tag="TECH"):
-    response = client.post(
-        f"/api/lists/{slug}/tags",
-        headers=admin_headers,
-        json={"tag": tag, "bg": "#111", "text": "#eee", "border": "#333"},
-    )
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -29,10 +39,10 @@ def test_create_list(client, admin_headers):
     assert created["showTag"] is True
 
 
-def test_create_list_duplicate_slug(client, admin_headers):
+def test_lists_with_the_same_short_name_get_their_own_address(client, admin_headers):
     _create_list(client, admin_headers)
-    response = client.post("/api/lists", headers=admin_headers, json=NEW_LIST)
-    assert response.status_code == 400
+    assert _create_list(client, admin_headers)["slug"] == "test-list-2"
+    assert _create_list(client, admin_headers)["slug"] == "test-list-3"
 
 
 def test_update_list_normalizes_category(client, admin_headers):
@@ -60,12 +70,7 @@ def test_update_missing_list(client, admin_headers):
 
 def test_delete_list_cascades(client, admin_headers):
     _create_list(client, admin_headers)
-    _add_tag(client, admin_headers)
-    client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "TECH"},
-    )
+    _add(client, admin_headers, symbol="AAPL", tag="TECH")
     response = client.delete("/api/lists/test-list", headers=admin_headers)
     assert response.status_code == 200
     lists = client.get("/api/init", headers=admin_headers).json()["lists"]
@@ -76,65 +81,44 @@ def test_delete_missing_list(client, admin_headers):
     assert client.delete("/api/lists/nope", headers=admin_headers).status_code == 404
 
 
-def test_add_ticker_assigns_sort_order(client, admin_headers):
+def test_add_ticker_takes_name_and_currency_from_yahoo(client, admin_headers):
     _create_list(client, admin_headers)
-    _add_tag(client, admin_headers)
-    first = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "TECH"},
-    )
-    second = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "MSFT", "name": "Microsoft", "tag": "tech", "currency": "USD"},
-    )
-    assert first.status_code == 200 and second.status_code == 200
-    items = client.get("/api/init", headers=admin_headers).json()["lists"]["test-list"]["items"]
-    assert [item["ticker"] for item in items] == ["AAPL", "MSFT"]
-    assert items[1]["tag"] == "TECH"  # normalized
+    assert _add(client, admin_headers, symbol=" aapl ", tag="tech").status_code == 200
+    assert _add(client, admin_headers, symbol="HSBA.L").status_code == 200
+
+    created = _list(client, admin_headers)
+    assert [(i["ticker"], i["name"], i["tag"], i["currency"]) for i in created["items"]] == [
+        ("AAPL", "Apple Inc.", "TECH", "USD"),
+        ("HSBA.L", "HSBC Holdings plc", "", "GBp"),
+    ]
+    assert [tag["tag"] for tag in created["tags"]] == ["TECH"]  # created on first use
 
 
-def test_add_ticker_unknown_tag(client, admin_headers):
+def test_add_ticker_rejects_duplicates_and_unknown_symbols(client, admin_headers):
     _create_list(client, admin_headers)
-    response = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "NOPE"},
-    )
-    assert response.status_code == 400
+    _add(client, admin_headers, symbol="AAPL")
+    assert _add(client, admin_headers, symbol="aapl").status_code == 409
+    assert _add(client, admin_headers, symbol="NOPE").status_code == 404
+
+
+def test_add_ticker_while_yahoo_is_down(client, admin_headers, monkeypatch):
+    def down(symbol):
+        raise yahoo.YahooUnavailable
+
+    monkeypatch.setattr(yahoo, "lookup_symbol", down)
+    _create_list(client, admin_headers)
+    assert _add(client, admin_headers, symbol="AAPL").status_code == 502
 
 
 def test_update_ticker(client, admin_headers):
     _create_list(client, admin_headers)
-    _add_tag(client, admin_headers)
-    ticker_id = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "TECH"},
-    ).json()["id"]
-
+    ticker_id = _add(client, admin_headers, symbol="AAPL").json()["id"]
     response = client.put(
-        f"/api/tickers/{ticker_id}", headers=admin_headers, json={"name": "Apple Inc."}
+        f"/api/tickers/{ticker_id}", headers=admin_headers, json={"name": "Apple", "tag": "big  tech"}
     )
     assert response.status_code == 200
-    items = client.get("/api/init", headers=admin_headers).json()["lists"]["test-list"]["items"]
-    assert items[0]["name"] == "Apple Inc."
-
-
-def test_update_ticker_rejects_unknown_tag(client, admin_headers):
-    _create_list(client, admin_headers)
-    _add_tag(client, admin_headers)
-    ticker_id = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "TECH"},
-    ).json()["id"]
-
-    response = client.put(
-        f"/api/tickers/{ticker_id}", headers=admin_headers, json={"tag": "MISSING"}
-    )
-    assert response.status_code == 400
+    item = _list(client, admin_headers)["items"][0]
+    assert (item["name"], item["tag"]) == ("Apple", "BIG TECH")
 
 
 def test_update_missing_ticker(client, admin_headers):
@@ -144,12 +128,7 @@ def test_update_missing_ticker(client, admin_headers):
 
 def test_delete_ticker(client, admin_headers):
     _create_list(client, admin_headers)
-    _add_tag(client, admin_headers)
-    ticker_id = client.post(
-        "/api/lists/test-list/tickers",
-        headers=admin_headers,
-        json={"symbol": "AAPL", "name": "Apple", "tag": "TECH"},
-    ).json()["id"]
+    ticker_id = _add(client, admin_headers, symbol="AAPL").json()["id"]
 
     assert client.delete(f"/api/tickers/{ticker_id}", headers=admin_headers).status_code == 200
     assert client.delete(f"/api/tickers/{ticker_id}", headers=admin_headers).status_code == 404
@@ -161,7 +140,7 @@ def test_delete_ticker(client, admin_headers):
         ("post", "/api/lists", NEW_LIST),
         ("put", "/api/lists/us-sectors", {"name": "X"}),
         ("delete", "/api/lists/us-sectors", None),
-        ("post", "/api/lists/us-sectors/tickers", {"symbol": "A", "name": "A", "tag": "X"}),
+        ("post", "/api/lists/us-sectors/tickers", {"symbol": "A"}),
         ("put", "/api/tickers/1", {"name": "X"}),
         ("delete", "/api/tickers/1", None),
     ],

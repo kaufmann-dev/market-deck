@@ -6,31 +6,10 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from .models import Setting, Ticker, Watchlist, WatchlistTag
-from .seed_data import SEED_SETTINGS, SEED_TAG_COLORS, SEED_TICKERS, SEED_WATCHLISTS
+from .seed_data import SEED_SETTINGS, SEED_TICKERS, SEED_WATCHLISTS
+from .services.tags import normalize_category, normalize_tag, tag_color_defaults
 
 logger = logging.getLogger(__name__)
-
-
-def normalize_category(category: str | None) -> str:
-    cleaned = " ".join((category or "").split())
-    return (cleaned or "Other").upper()
-
-
-def normalize_tag(tag: str | None) -> str:
-    cleaned = " ".join(str(tag or "").split())
-    return cleaned.upper()
-
-
-def tag_color_defaults(tag: str) -> dict:
-    normalized_tag = normalize_tag(tag)
-    seeded = {normalize_tag(name): colors for name, colors in SEED_TAG_COLORS.items()}
-    if normalized_tag == "GLOBAL":
-        return {
-            "bg": "rgba(99, 102, 241, .1)",
-            "text": "#818cf8",
-            "border": "rgba(99, 102, 241, .3)",
-        }
-    return seeded.get(normalized_tag, seeded["OTHER"])
 
 
 def seed_initial_data(session: Session) -> None:
@@ -42,36 +21,20 @@ def seed_initial_data(session: Session) -> None:
             pg_insert(Setting).values(key=key, value=value).on_conflict_do_nothing(index_elements=["key"])
         )
 
-    watchlist_ids: dict[str, int] = {}
-    for watchlist in SEED_WATCHLISTS:
-        obj = Watchlist(
-            slug=watchlist["slug"],
-            name=watchlist["name"],
-            short_name=watchlist["short_name"],
-            category=normalize_category(watchlist.get("category")),
-            description=watchlist.get("description", ""),
-            currency=watchlist.get("currency", "USD"),
-            show_tag=watchlist.get("show_tag", True),
-        )
-        session.add(obj)
-        session.flush()
-        watchlist_ids[watchlist["slug"]] = obj.id
-
-    sort_orders: dict[str, int] = {}
-    for ticker in SEED_TICKERS:
-        watchlist_id = watchlist_ids.get(ticker["watchlist_slug"])
-        if watchlist_id is None:
-            continue
-        sort_order = sort_orders.get(ticker["watchlist_slug"], 0)
-        sort_orders[ticker["watchlist_slug"]] = sort_order + 1
+    for seed in SEED_WATCHLISTS:
         session.add(
-            Ticker(
-                watchlist_id=watchlist_id,
-                symbol=ticker["symbol"],
-                name=ticker["name"],
-                tag=normalize_tag(ticker.get("tag", "")),
-                currency=ticker.get("currency", "USD"),
-                sort_order=sort_order,
+            Watchlist(
+                **{**seed, "category": normalize_category(seed["category"])},
+                tickers=[
+                    Ticker(
+                        symbol=symbol,
+                        name=name,
+                        tag=normalize_tag(tag),
+                        currency=currency,
+                        sort_order=sort_order,
+                    )
+                    for sort_order, (symbol, name, tag, currency) in enumerate(SEED_TICKERS[seed["slug"]])
+                ],
             )
         )
     session.commit()

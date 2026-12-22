@@ -10,7 +10,7 @@ def test_init_shape(client, admin_headers):
     for slug, wl in body["lists"].items():
         assert set(wl) == {
             "id", "name", "shortName", "category", "description",
-            "currency", "showTag", "tags", "items",
+            "showTag", "tags", "items",
         }
         assert wl["items"], f"list {slug} seeded without tickers"
         for item in wl["items"]:
@@ -24,7 +24,7 @@ def test_init_shape(client, admin_headers):
 
 
 def test_get_settings(client, demo_headers):
-    body = client.get("/api/settings", headers=demo_headers).json()
+    body = client.get("/api/init", headers=demo_headers).json()["settings"]
     assert body["GLOBAL_BASE_CURRENCY"] == "EUR"
 
 
@@ -37,7 +37,7 @@ def test_put_setting_upserts(client, admin_headers):
         "/api/settings/SOME_KEY", headers=admin_headers, json={"value": "two"}
     )
     assert updated.status_code == 200
-    body = client.get("/api/settings", headers=admin_headers).json()
+    body = client.get("/api/init", headers=admin_headers).json()["settings"]
     assert body["SOME_KEY"] == "two"
 
 
