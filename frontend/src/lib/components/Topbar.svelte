@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LogOut, Menu, Search } from "@lucide/svelte";
+  import { ChevronDown, CircleUserRound, LogOut, Menu, Plug, Search } from "@lucide/svelte";
   import { auth } from "../stores/auth.svelte";
   import { CURRENCIES, deck } from "../stores/deck.svelte";
   import Logo from "./Logo.svelte";
@@ -22,37 +22,50 @@
 </script>
 
 <header>
-  <button class="button icon-only menu" onclick={onmenu} aria-label="Open navigation">
-    <Menu class="icon" aria-hidden="true" />
-  </button>
-  <a class="brand" href="/"><Logo /> <span>Market Deck</span></a>
-
-  <button class="search" onclick={onsearch} aria-keyshortcuts="Control+K Meta+K /">
-    <Search class="icon" aria-hidden="true" />
-    <span>Search any stock, fund, or list</span>
-    <kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>
-  </button>
-
-  {#if error}<span class="error" role="alert">{error}</span>{/if}
-
-  <select
-    class="input currency"
-    aria-label="Base currency"
-    title="All list prices and returns are converted into this currency"
-    value={deck.baseCurrency}
-    onchange={changeCurrency}
-  >
-    {#each CURRENCIES as currency (currency)}
-      <option>{currency}</option>
-    {/each}
-  </select>
-
-  <form method="POST" action="/api/auth/logout">
-    <span class="who">{auth.sessionLabel}</span>
-    <button class="button icon-only" aria-label="Sign out" title="Sign out">
-      <LogOut class="icon" aria-hidden="true" />
+  <div class="page">
+    <button class="button icon-only menu" onclick={onmenu} aria-label="Open navigation">
+      <Menu class="icon" aria-hidden="true" />
     </button>
-  </form>
+    <a class="home" href="/" aria-label="Market Deck, overview"><Logo /></a>
+
+    <button class="button search" onclick={onsearch} aria-keyshortcuts="Control+K Meta+K /">
+      <Search class="icon" aria-hidden="true" />
+      <span>Search any stock, fund, or list</span>
+      <kbd>{isMac ? "⌘" : "Ctrl"} K</kbd>
+    </button>
+
+    {#if error}<span class="error" role="alert">{error}</span>{/if}
+
+    <label class="button currency" title="All list prices and returns are converted into this currency">
+      <span>Currency</span>
+      <select value={deck.baseCurrency} onchange={changeCurrency}>
+        {#each CURRENCIES as currency (currency)}
+          <option>{currency}</option>
+        {/each}
+      </select>
+      <ChevronDown class="icon" aria-hidden="true" />
+    </label>
+
+    <button class="button account" popovertarget="account-menu" aria-label="Account: {auth.sessionLabel}">
+      <CircleUserRound class="icon" aria-hidden="true" />
+      <span>{auth.sessionLabel}</span>
+      <ChevronDown class="icon" aria-hidden="true" />
+    </button>
+    <div id="account-menu" popover>
+      <p>
+        <b>{auth.sessionLabel}</b>
+        {auth.isAdmin ? "Can edit lists and settings" : "Can look at everything, but not edit"}
+      </p>
+      {#if auth.isAdmin}
+        <a href="/apps" onclick={() => document.getElementById("account-menu")?.hidePopover()}>
+          <Plug class="icon" aria-hidden="true" /> Connected apps
+        </a>
+      {/if}
+      <form method="POST" action="/api/auth/logout">
+        <button><LogOut class="icon" aria-hidden="true" /> Sign out</button>
+      </form>
+    </div>
+  </div>
 </header>
 
 <style>
@@ -60,77 +73,142 @@
     position: sticky;
     top: 0;
     z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    height: var(--topbar);
-    padding: 0 var(--gutter) 0 20px;
     background: rgb(5 9 11 / 0.82);
     border-bottom: 1px solid var(--line);
     backdrop-filter: blur(18px);
   }
 
-  .brand {
+  .page {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: calc(var(--sidebar) - 20px);
-    font-size: 15.5px;
-    font-weight: 650;
-    letter-spacing: -0.015em;
+    height: calc(var(--topbar) - 1px);
+  }
+
+  .menu,
+  .home {
+    display: none;
+  }
+
+  .button {
+    font-weight: 500;
   }
 
   .search {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex: 0 1 460px;
+    flex: 0 1 480px;
+    justify-content: flex-start;
     min-width: 0;
-    height: 36px;
     margin-right: auto;
     padding: 0 8px 0 12px;
+    font-weight: 400;
     color: var(--muted);
-    background: rgb(140 214 203 / 0.05);
-    border: 1px solid var(--line);
   }
 
-  .search:hover {
-    border-color: var(--teal);
-    color: var(--ink);
-  }
-
-  .search span {
+  .search span,
+  .account span {
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   kbd {
     margin-left: auto;
-    padding: 1px 7px;
-    font: 500 11px/18px var(--mono);
-    white-space: nowrap;
-    border: 1px solid var(--line-strong);
+    padding: 0 6px;
+    font: 500 11px/20px var(--mono);
+    color: var(--muted);
+    background: rgb(140 214 203 / 0.08);
   }
 
   .currency {
-    width: auto;
-    min-height: 36px;
+    position: relative;
+    padding: 0;
   }
 
-  form {
+  .currency span {
+    padding-left: 12px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+
+  /* The select covers the label up to its right edge, so the whole control opens it. */
+  .currency select {
+    height: 34px;
+    margin-left: -88px;
+    padding: 0 34px 0 88px;
+    appearance: none;
+    background: none;
+    border: 0;
+    outline: 0;
+    cursor: pointer;
+  }
+
+  .currency option {
+    background: var(--panel-raised);
+  }
+
+  .currency:focus-within {
+    outline: 2px solid var(--mint);
+    outline-offset: 2px;
+  }
+
+  .currency > :global(.icon) {
+    position: absolute;
+    right: 11px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .account {
+    max-width: 260px;
+    padding: 0 11px;
+    anchor-name: --account;
+  }
+
+  .account > :global(.icon) {
+    color: var(--muted);
+  }
+
+  #account-menu {
+    inset: auto;
+    width: 250px;
+    margin: 6px 0;
+    padding: 6px;
+    position-anchor: --account;
+    position-area: bottom span-left;
+    color: var(--ink);
+    background: var(--panel-raised);
+    border: 1px solid var(--line-strong);
+  }
+
+  #account-menu p {
+    margin-bottom: 6px;
+    padding: 8px 10px 12px;
+    font-size: 12px;
+    color: var(--muted);
+    border-bottom: 1px solid var(--line);
+  }
+
+  #account-menu b {
+    display: block;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  #account-menu a,
+  form button {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 13px;
   }
 
-  .who {
-    max-width: 180px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--muted);
-    font-size: 13px;
+  #account-menu a:hover,
+  form button:hover {
+    background: var(--hover);
   }
 
   .error {
@@ -138,13 +216,8 @@
     font-size: 13px;
   }
 
-  .menu {
-    display: none;
-  }
-
   @media (max-width: 900px) {
-    header {
-      padding: 0 12px;
+    .page {
       gap: 8px;
     }
 
@@ -152,18 +225,30 @@
       display: inline-flex;
     }
 
-    .brand {
-      width: auto;
+    .home {
+      display: block;
     }
 
-    .brand span,
     kbd,
-    .who {
+    .currency span,
+    .account span,
+    .account > :global(.icon:last-child) {
       display: none;
     }
 
     .search {
       flex: 1;
+    }
+
+    .currency select {
+      margin-left: 0;
+      padding: 0 32px 0 12px;
+    }
+
+    .account {
+      width: 36px;
+      flex: none;
+      padding: 0;
     }
   }
 </style>

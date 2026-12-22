@@ -75,7 +75,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 20px;
+    margin-bottom: 8px;
   }
 
   h2 {

@@ -19,8 +19,8 @@
       {const value = $derived(returnOf(ticker, deck.period) ?? 0)}
       <li>
         <a href={stockPath(ticker.symbol)} class={value < 0 ? "down" : "up"}>
-          <i style:width="{(Math.abs(value) / largest) * 100}%"></i>
           <span class="name">{ticker.name} <small class="num">{ticker.symbol}</small></span>
+          <span class="bar" aria-hidden="true"><i style:width="{(Math.abs(value) / largest) * 100}%"></i></span>
           <span class="num price">{money(ticker.currentPrice, deck.baseCurrency)}</span>
           <span class="num change">{percent(value)}</span>
         </a>
@@ -43,8 +43,8 @@
   }
 
   a {
-    position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 92px 72px;
     align-items: center;
     gap: 14px;
     padding: 10px 20px;
@@ -54,17 +54,13 @@
     background: var(--hover);
   }
 
-  i {
-    position: absolute;
-    inset: 3px auto 3px 0;
-    background: linear-gradient(90deg, transparent, currentColor);
-    opacity: 0.2;
-    border-right: 2px solid;
+  .bar i {
+    display: block;
+    height: 8px;
+    background: linear-gradient(90deg, rgb(from currentColor r g b / 0.25), currentColor);
   }
 
   .name {
-    position: relative;
-    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -81,7 +77,7 @@
 
   .price,
   .change {
-    position: relative;
+    text-align: right;
     font-size: 13px;
   }
 
@@ -90,8 +86,16 @@
   }
 
   .change {
-    min-width: 78px;
-    text-align: right;
     font-weight: 600;
+  }
+
+  @media (max-width: 560px) {
+    a {
+      grid-template-columns: minmax(0, 1fr) auto 72px;
+    }
+
+    .bar {
+      display: none;
+    }
   }
 </style>

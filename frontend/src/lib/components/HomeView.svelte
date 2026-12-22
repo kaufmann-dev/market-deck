@@ -126,10 +126,6 @@
     margin-bottom: 18px;
   }
 
-  h1 {
-    font-size: 30px;
-  }
-
   .status {
     font-size: 13px;
     color: var(--muted);
@@ -168,10 +164,8 @@
 
   article header {
     flex-wrap: nowrap;
+    min-height: 32px;
     margin: 0;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
     gap: 16px;
   }
 

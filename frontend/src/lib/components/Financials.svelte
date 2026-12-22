@@ -121,6 +121,7 @@
 <style>
   section {
     padding: 20px;
+    background: var(--table);
   }
 
   header {
@@ -158,7 +159,7 @@
   }
 
   tbody tr:hover > * {
-    background-color: #10201f;
+    background-color: var(--table-hover);
   }
 
   thead th {
@@ -173,7 +174,7 @@
     padding-left: 0;
     text-align: left;
     font-weight: 500;
-    background-color: #0a1316;
+    background-color: var(--table);
   }
 
   .bars td {

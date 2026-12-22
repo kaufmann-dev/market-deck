@@ -66,6 +66,27 @@ export interface CurrentUser {
   displayName?: string;
 }
 
+export interface ConnectedApp {
+  clientId: string;
+  name: string;
+  uri: string | null;
+  access: string[];
+  authorizedAt: string;
+}
+
+export interface ConnectedApps {
+  mcpUrl: string;
+  apps: ConnectedApp[];
+}
+
+/** An app's pending request for access. */
+export interface AuthorizationRequest {
+  name: string;
+  uri: string | null;
+  redirectTarget: string;
+  access: string[];
+}
+
 export interface SearchQuote {
   symbol: string;
   name: string;

@@ -15,11 +15,11 @@
     display: grid;
     justify-items: start;
     gap: 16px;
-    padding: 12vh 0;
+    padding: 12svh 0;
   }
 
   h1 {
-    font-size: clamp(32px, 5vw, 56px);
+    font-size: clamp(30px, 4vw, 44px);
   }
 
   p {

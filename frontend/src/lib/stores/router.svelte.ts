@@ -5,6 +5,8 @@ export type Route =
   | { name: "home" }
   | { name: "list"; slug: string }
   | { name: "stock"; symbol: string }
+  | { name: "apps" }
+  | { name: "consent" }
   | { name: "notFound" };
 
 export const listPath = (slug: string) => `/list/${encodeURIComponent(slug)}`;
@@ -21,6 +23,8 @@ function decodePart(value: string): string {
 function parsePath(pathname: string): Route {
   const [section, value, ...rest] = pathname.split("/").filter(Boolean);
   if (!section) return { name: "home" };
+  if (pathname === "/apps") return { name: "apps" };
+  if (pathname === "/oauth/consent") return { name: "consent" };
   if (value && !rest.length) {
     if (section === "list") return { name: "list", slug: decodePart(value) };
     if (section === "stock") return { name: "stock", symbol: decodePart(value).toUpperCase() };

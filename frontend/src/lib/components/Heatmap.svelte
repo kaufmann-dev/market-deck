@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { css, inkOn, returnColor } from "../color";
+  import { css, returnColor } from "../color";
   import { percent } from "../format";
   import { returnScale, type Ranked } from "../market";
   import { stockPath } from "../stores/router.svelte";
@@ -15,7 +15,7 @@
 
 {#snippet cell(value: number | null, full: number, total = false)}
   {const color = $derived(returnColor(value, full))}
-  <td class={["num", { total }]} style:background={css(color)} style:color={inkOn(color)}>
+  <td class={["num", { total }]} style:background={css(color)}>
     {percent(value, 1)}
   </td>
 {/snippet}
@@ -50,6 +50,7 @@
   .scroll {
     overflow-x: auto;
     padding: 0 12px 12px 0;
+    background: var(--table);
   }
 
   table {
@@ -83,7 +84,7 @@
     z-index: 1;
     padding: 0 14px 0 20px;
     text-align: left;
-    background: #0a1316;
+    background: var(--table);
   }
 
   .name a {

@@ -22,10 +22,11 @@
     <div>
       <dt class="label">Up and down</dt>
       <dd>
-        <span class="num">{stats.up} / {stats.down}</span>
+        <span class="num up">{stats.up}<span class="sr-only"> up,</span></span>
         <span class="bar" aria-hidden="true">
           <i style:flex={stats.up}></i><b style:flex={stats.down}></b>
         </span>
+        <span class="num down">{stats.down}<span class="sr-only"> down</span></span>
       </dd>
     </div>
     {#each [["Best", stats.best], ["Worst", stats.worst]] as const as [label, ticker] (label)}
@@ -42,10 +43,10 @@
     {/each}
   </dl>
   <div class="period">
-    <PeriodSwitch />
-    <span class="muted">
+    <span class="label">
       In {deck.baseCurrency}{baseDate ? `, since ${isoDate(baseDate)}` : ""}
     </span>
+    <PeriodSwitch />
   </div>
 </div>
 
@@ -62,15 +63,15 @@
   dl {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
-    gap: 14px 36px;
+    gap: 14px 40px;
   }
 
   dd {
     display: flex;
     align-items: center;
     gap: 9px;
-    min-height: 28px;
+    height: 36px;
+    margin-top: 6px;
     font-size: 15px;
     font-weight: 550;
   }
@@ -89,7 +90,7 @@
   .bar {
     display: flex;
     gap: 2px;
-    width: 88px;
+    width: 110px;
     height: 6px;
   }
 
@@ -105,7 +106,7 @@
     display: grid;
     justify-items: end;
     gap: 6px;
-    font-size: 12px;
+    margin-left: auto;
   }
 
   @media (max-width: 760px) {

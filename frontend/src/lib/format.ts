@@ -67,9 +67,11 @@ export function timestamp(value: Date): string {
   return `${value.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${time}`;
 }
 
-/** Tags are stored in capitals; short ones such as US stay that way. */
+/** Tags and categories are stored in capitals; short ones such as US stay that way. */
 export function tagLabel(tag: string): string {
-  return tag.replace(/\p{L}{4,}/gu, (word) => word[0] + word.slice(1).toLowerCase());
+  return tag
+    .replace(/\p{L}{4,}/gu, (word) => word[0] + word.slice(1).toLowerCase())
+    .replace("Etfs", "ETFs");
 }
 
 export function timeAgo(seconds: number): string {

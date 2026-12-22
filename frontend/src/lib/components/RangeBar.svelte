@@ -34,7 +34,7 @@
   .track {
     position: relative;
     height: 8px;
-    margin: 8px 5px;
+    margin: 12px 5px 9px;
     background: rgb(140 214 203 / 0.08);
   }
 

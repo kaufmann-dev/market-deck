@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Plus } from "@lucide/svelte";
+  import { ChevronDown, Plus } from "@lucide/svelte";
   import { postJson } from "../api/client";
   import type { StockOverview } from "../api/types";
   import { compact, money, percent, timestamp } from "../format";
@@ -69,6 +69,7 @@
                 <option value={slug}>{list.shortName}</option>
               {/each}
             </select>
+            <ChevronDown class="icon" aria-hidden="true" />
           </label>
         {/if}
       </div>
@@ -169,10 +170,6 @@
     margin-bottom: 24px;
   }
 
-  h1 {
-    font-size: clamp(28px, 3vw, 42px);
-  }
-
   .who p {
     margin-top: 8px;
   }
@@ -206,10 +203,24 @@
     outline-offset: 2px;
   }
 
+  .lists label {
+    position: relative;
+  }
+
+  /* As wide as "Add to list", not as the longest list name. */
   .lists select {
+    width: 88px;
+    margin-right: -20px;
+    padding-right: 20px;
+    appearance: none;
     background: transparent;
     border: 0;
     outline: 0;
+    cursor: pointer;
+  }
+
+  .lists label > :global(.icon) {
+    pointer-events: none;
   }
 
   .lists option {
@@ -224,10 +235,10 @@
   }
 
   .figure {
-    font-size: clamp(38px, 4.4vw, 60px);
+    font-size: clamp(34px, 3.4vw, 46px);
     font-weight: 700;
     line-height: 0.95;
-    letter-spacing: -0.065em;
+    letter-spacing: -0.045em;
   }
 
   .change {
@@ -271,7 +282,8 @@
   }
 
   .about p {
-    max-width: 105ch;
+    columns: 2 60ch;
+    column-gap: 48px;
     color: #c3d2d1;
     line-height: 1.65;
   }
@@ -284,7 +296,7 @@
   }
 
   .waiting {
-    min-height: 50vh;
+    min-height: 50svh;
     justify-content: center;
   }
 

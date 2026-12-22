@@ -4,10 +4,11 @@
   /** A destructive action that asks once more in place. */
   let {
     question,
+    confirm = "Delete",
     onconfirm,
     children,
     label,
-  }: { question: string; onconfirm: () => void; children: Snippet; label?: string } = $props();
+  }: { question: string; confirm?: string; onconfirm: () => void; children: Snippet; label?: string } = $props();
 
   let asking = $state(false);
 </script>
@@ -23,7 +24,7 @@
         onconfirm();
       }}
     >
-      Delete
+      {confirm}
     </button>
   </span>
 {:else}

@@ -2,7 +2,7 @@
   import { flip } from "svelte/animate";
   import { prefersReducedMotion } from "svelte/motion";
   import type { Period, TickerMetrics } from "../api/types";
-  import { css, inkOn, returnColor } from "../color";
+  import { css, returnColor } from "../color";
   import { isoDate, money, percent } from "../format";
   import { breadth, rank, returnOf, returnScale } from "../market";
   import { stockPath } from "../stores/router.svelte";
@@ -47,7 +47,6 @@
               href={stockPath(ticker.symbol)}
               title={details(ticker)}
               style:background={css(color)}
-              style:color={inkOn(color)}
             >
               <span>{ticker.name}</span>
               <b class="num">{percent(value, 1)}</b>
@@ -62,7 +61,7 @@
 <div class="legend num" aria-hidden="true">
   <span>{percent(-scale, 0)}</span>
   <i
-    style:background="linear-gradient(90deg, {[-1, -0.66, -0.33, 0, 0.33, 0.66, 1]
+    style:background="linear-gradient(90deg, {[-1, -0.5, 0, 0.5, 1]
       .map((step) => css(returnColor(step * scale, scale)))
       .join(', ')})"
   ></i>
@@ -78,7 +77,7 @@
 
   /* Small groups share a row, large ones take a row of their own. */
   section {
-    flex-basis: min(100%, calc(var(--count) * 13px + 130px));
+    flex-basis: min(100%, calc(var(--count) * 14px + 150px));
     min-width: 0;
   }
 
@@ -103,15 +102,15 @@
 
   ul {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
     gap: 2px;
     list-style: none;
   }
 
   li a {
     display: block;
-    padding: 5px 7px 6px;
-    font-size: 11.5px;
+    padding: 6px 8px 7px;
+    font-size: 12px;
     line-height: 1.35;
   }
 

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { LayoutGrid, Plus, X } from "@lucide/svelte";
   import type { ListInfo } from "../api/types";
-  import { percent } from "../format";
+  import { percent, tagLabel } from "../format";
   import { breadth } from "../market";
   import { auth } from "../stores/auth.svelte";
   import { deck } from "../stores/deck.svelte";
   import { listPath, router } from "../stores/router.svelte";
   import LegalLinks from "./LegalLinks.svelte";
   import ListEditor from "./ListEditor.svelte";
+  import Logo from "./Logo.svelte";
 
   let { open = $bindable(false) }: { open?: boolean } = $props();
 
@@ -32,9 +33,12 @@
 {/if}
 
 <aside class={{ open }}>
-  <button class="button icon-only close" onclick={() => (open = false)} aria-label="Close navigation">
-    <X class="icon" aria-hidden="true" />
-  </button>
+  <div class="brand">
+    <a href="/"><Logo /> Market Deck</a>
+    <button class="button icon-only close" onclick={() => (open = false)} aria-label="Close navigation">
+      <X class="icon" aria-hidden="true" />
+    </button>
+  </div>
   <!-- Following a link closes the drawer; the links themselves handle the keyboard. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
   <nav aria-label="Watchlists" onclick={() => (open = false)}>
@@ -42,7 +46,7 @@
       <LayoutGrid class="icon" aria-hidden="true" /> Overview
     </a>
     {#each groups as [category, lists] (category)}
-      <div class="label">{category}</div>
+      <div class="label">{tagLabel(category)}</div>
       {#each lists as [slug, list] (slug)}
         {const stats = $derived(breadth(deck.metrics(slug).data?.tickers ?? [], deck.period))}
         <a href={listPath(slug)} class="link" aria-current={current === slug ? "page" : undefined}>
@@ -75,15 +79,35 @@
 <style>
   aside {
     position: sticky;
-    top: var(--topbar);
+    top: 0;
     display: flex;
     flex-direction: column;
     width: var(--sidebar);
-    height: calc(100svh - var(--topbar));
-    padding: 16px 0 20px;
+    height: 100svh;
+    padding-bottom: 20px;
     overflow-y: auto;
     border-right: 1px solid var(--line);
     background: linear-gradient(180deg, rgb(10 24 27 / 0.6), rgb(5 40 40 / 0.35));
+  }
+
+  .brand {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    height: var(--topbar);
+    margin-bottom: 14px;
+    padding: 0 12px 0 20px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .brand a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15.5px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
   }
 
   .label {
@@ -181,7 +205,6 @@
 
     .close {
       display: inline-flex;
-      margin: 0 12px 8px auto;
     }
   }
 </style>

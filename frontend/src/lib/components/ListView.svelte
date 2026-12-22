@@ -2,7 +2,7 @@
   import { RefreshCw, Settings2 } from "@lucide/svelte";
   import { tagColor } from "../color";
   import { percent, tagLabel, timestamp } from "../format";
-  import { rank, returnOf } from "../market";
+  import { rank, returnOf, trendStart } from "../market";
   import { auth } from "../stores/auth.svelte";
   import { deck } from "../stores/deck.svelte";
   import { stockPath } from "../stores/router.svelte";
@@ -11,6 +11,7 @@
   import MarketMap from "./MarketMap.svelte";
   import PerformanceChart from "./PerformanceChart.svelte";
   import RankingsTable from "./RankingsTable.svelte";
+  import Sparkline from "./Sparkline.svelte";
   import Summary from "./Summary.svelte";
 
   let { slug }: { slug: string } = $props();
@@ -38,6 +39,7 @@
   const shown = $derived(activeTag ? all.filter((ticker) => ticker.tag === activeTag) : all);
   const ranked = $derived(rank(shown, deck.period));
   const podium = $derived(ranked.filter((ticker) => ticker.rank).slice(0, deck.topN));
+  const trendFrom = $derived(trendStart(metrics.data?.axis ?? [], deck.period));
   const problems = $derived(shown.filter((ticker) => ticker.problem));
 
   const groups = $derived.by(() => {
@@ -129,12 +131,12 @@
         {#each podium as ticker (ticker.id)}
           <li>
             <a class="panel" href={stockPath(ticker.symbol)}>
-              <span class="place num" aria-label="Rank {ticker.rank}">{ticker.rank}</span>
-              <b>{ticker.name}</b>
+              <b><span class="place num">{ticker.rank}</span> {ticker.name}</b>
               <span class="muted">{ticker.symbol}{ticker.tag ? ` · ${tagLabel(ticker.tag)}` : ""}</span>
               <span class={["num gain", (returnOf(ticker, deck.period) ?? 0) < 0 ? "down" : "up"]}>
                 {percent(returnOf(ticker, deck.period))}
               </span>
+              <div class="line"><Sparkline values={ticker.trend.slice(trendFrom)} width={300} height={72} fill /></div>
             </a>
           </li>
         {/each}
@@ -185,14 +187,10 @@
   .top {
     display: flex;
     flex-wrap: wrap;
-    align-items: end;
+    align-items: start;
     justify-content: space-between;
     gap: 16px 32px;
     margin-bottom: 20px;
-  }
-
-  h1 {
-    font-size: clamp(28px, 2.8vw, 38px);
   }
 
   .top p {
@@ -276,8 +274,9 @@
     display: grid;
     gap: 2px;
     height: 100%;
-    padding: 18px 20px;
-    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr) 46%;
+    align-content: space-between;
+    padding: 16px 0 0 20px;
   }
 
   .podium a:hover {
@@ -288,7 +287,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: calc(100% - 56px);
     font-size: 16px;
     font-weight: 600;
   }
@@ -297,21 +295,24 @@
     font-size: 12.5px;
   }
 
+  .podium b,
+  .podium .muted {
+    grid-column: 1 / -1;
+    padding-right: 20px;
+  }
+
   .place {
-    position: absolute;
-    top: 0;
-    right: 10px;
-    font-size: 74px;
-    font-weight: 800;
-    line-height: 1;
-    letter-spacing: -0.08em;
-    color: transparent;
-    background: linear-gradient(160deg, rgb(119 226 159 / 0.55), rgb(10 182 174 / 0.05));
-    background-clip: text;
+    margin-right: 6px;
+    color: var(--mint);
+  }
+
+  .line {
+    align-self: end;
   }
 
   .gain {
-    margin-top: 10px;
+    align-self: end;
+    padding-bottom: 16px;
     font-size: 26px;
     font-weight: 650;
     letter-spacing: -0.04em;
@@ -323,16 +324,7 @@
       gap: 10px;
     }
 
-    .podium a {
-      padding: 12px 18px;
-    }
-
-    .place {
-      font-size: 64px;
-    }
-
     .gain {
-      margin-top: 2px;
       font-size: 22px;
     }
   }

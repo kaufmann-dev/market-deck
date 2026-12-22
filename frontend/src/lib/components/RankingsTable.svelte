@@ -76,6 +76,7 @@
 <style>
   .scroll {
     overflow-x: auto;
+    background: var(--table);
   }
 
   table {
@@ -101,11 +102,15 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--muted);
-    background: rgb(140 214 203 / 0.04);
+    background-color: var(--table-head);
   }
 
-  tbody tr:hover > * {
-    background-color: #10201f;
+  tr {
+    background-color: var(--table);
+  }
+
+  tbody tr:hover {
+    background-color: var(--table-hover);
   }
 
   .right {
@@ -118,11 +123,15 @@
     color: var(--faint);
   }
 
+  thead .name {
+    background-color: var(--table-head);
+  }
+
   .name {
     position: sticky;
     left: 0;
     z-index: 1;
-    background-color: #0a1316;
+    background-color: inherit;
   }
 
   .name a {

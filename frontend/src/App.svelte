@@ -2,6 +2,8 @@
   import { onMount } from "svelte";
   import { apiFetch } from "./lib/api/client";
   import CommandPalette from "./lib/components/CommandPalette.svelte";
+  import ConnectedAppsView from "./lib/components/ConnectedAppsView.svelte";
+  import ConsentView from "./lib/components/ConsentView.svelte";
   import HomeView from "./lib/components/HomeView.svelte";
   import ListView from "./lib/components/ListView.svelte";
   import LoginView from "./lib/components/LoginView.svelte";
@@ -19,7 +21,13 @@
   let searchOpen = $state(false);
   let lastActivityAt = -Infinity;
 
-  onMount(() => void auth.restore());
+  onMount(async () => {
+    await auth.restore();
+    if (router.route.name === "consent" && !auth.isAdmin) {
+      const here = encodeURIComponent(location.pathname + location.search);
+      location.replace(`/api/auth/login?return_to=${here}`);
+    }
+  });
 
   /** Tells the server that someone is really using the page, which extends the session. */
   function signalActivity(event: Event) {
@@ -53,14 +61,16 @@
 
 {#if auth.restoring}
   <!-- Stays blank for the moment it takes to restore the session. -->
+{:else if router.route.name === "consent"}
+  {#if auth.isAdmin}<ConsentView />{/if}
 {:else if !auth.currentUser}
   <LoginView />
 {:else}
-  <Topbar onsearch={() => (searchOpen = true)} onmenu={() => (menuOpen = true)} />
   <div class="shell">
     <Sidebar bind:open={menuOpen} />
     <div class="content">
-      <main>
+      <Topbar onsearch={() => (searchOpen = true)} onmenu={() => (menuOpen = true)} />
+      <main class="page">
         {#if deck.error}
           <div class="notice" role="alert">
             The watchlists could not be loaded: {deck.error}
@@ -83,6 +93,8 @@
           {#key router.route.symbol}
             <StockView symbol={router.route.symbol} />
           {/key}
+        {:else if router.route.name === "apps" && auth.isAdmin}
+          <ConnectedAppsView />
         {:else}
           <NotFoundView
             title="Page not found"
@@ -109,9 +121,7 @@
   }
 
   main {
-    max-width: 1680px;
-    margin: 0 auto;
-    padding: 24px var(--gutter) 64px;
+    padding-block: 28px 64px;
   }
 
   @media (max-width: 900px) {
@@ -120,7 +130,7 @@
     }
 
     main {
-      padding-top: 16px;
+      padding-top: 20px;
     }
   }
 </style>

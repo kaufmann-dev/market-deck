@@ -5,6 +5,10 @@
 
   --bg: #05090b;
   --panel: rgb(13 23 27 / 0.72);
+  /* Opaque, for table cells that stay in place while others scroll beneath them. */
+  --table: #0a1316;
+  --table-head: #101d20;
+  --table-hover: #10201f;
   --panel-raised: #0d171b;
   --hover: rgb(119 226 192 / 0.07);
   --line: rgb(140 214 203 / 0.13);
@@ -50,16 +54,20 @@ body {
   overflow-x: clip;
 }
 
-/* A faint wash of the brand colors keeps the dark surface from looking flat. */
+/* A faint wash of teal keeps the dark surface from looking flat. */
 body::before {
   content: "";
   position: fixed;
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(60% 55% at 95% -10%, rgb(70 60 170 / 0.2), transparent 70%),
+    radial-gradient(75% 60% at 60% -20%, rgb(12 122 138 / 0.24), transparent 70%),
     radial-gradient(55% 60% at 0% 110%, rgb(6 148 142 / 0.2), transparent 70%),
     var(--bg);
+}
+
+h1 {
+  font-size: 30px;
 }
 
 h1,
@@ -143,14 +151,19 @@ button:disabled {
   white-space: nowrap;
 }
 
-/* Small caps label above a control or a value. */
+/* Label above a value or a group. */
 .label {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 16px;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
   color: var(--faint);
+}
+
+/* Shared by the top bar and the page, so that their edges line up. */
+.page {
+  max-width: 2400px;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
 }
 
 .panel {
@@ -201,12 +214,12 @@ button:disabled {
 
 .button.primary {
   color: #03130f;
-  background: var(--brand);
+  background: var(--brand) border-box;
   border-color: transparent;
 }
 
 .button.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #a4f3c1, #22d3c9);
+  background: linear-gradient(135deg, #a4f3c1, #22d3c9) border-box;
 }
 
 .button.danger {
@@ -263,8 +276,8 @@ button:disabled {
 
 .input {
   width: 100%;
-  min-height: 38px;
-  padding: 7px 11px;
+  min-height: 36px;
+  padding: 6px 11px;
   background: rgb(5 9 11 / 0.7);
   border: 1px solid var(--line-strong);
 }
