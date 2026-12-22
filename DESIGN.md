@@ -169,6 +169,7 @@ it off.
 - **Market map:** one tile per ticker with name and return, best first, grouped by list or tag. Tiles
   have equal size so that every name stays readable. Each is a link; the title adds price and dates.
 - **Controls:** buttons, inputs, search, and menus are 36px high with the same border and surface.
+  Dropdown lists, suggestions, and checkboxes are styled too, never left to the browser.
 - **Account menu:** who is signed in, connected apps, and sign-out.
 - **Leaders:** rank, name, and return beside the trend of the period.
 - **Segments:** joined buttons for a choice of one, with the pressed state exposed to assistive

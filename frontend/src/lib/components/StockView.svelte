@@ -212,19 +212,11 @@
     width: 88px;
     margin-right: -20px;
     padding-right: 20px;
-    appearance: none;
-    background: transparent;
-    border: 0;
     outline: 0;
-    cursor: pointer;
   }
 
   .lists label > :global(.icon) {
     pointer-events: none;
-  }
-
-  .lists option {
-    background: var(--panel-raised);
   }
 
   .price {

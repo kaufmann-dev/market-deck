@@ -103,6 +103,70 @@ button:disabled {
   opacity: 0.5;
 }
 
+select {
+  appearance: none;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+option {
+  background: var(--panel-raised);
+}
+
+/* A list that opens from a control. */
+.popup,
+::picker(select) {
+  padding: 6px;
+  color: var(--ink);
+  background: var(--panel-raised);
+  border: 1px solid var(--line-strong);
+}
+
+/* Other browsers show their own list. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    align-items: center;
+  }
+
+  select::picker-icon {
+    display: none;
+  }
+
+  ::picker(select) {
+    box-sizing: border-box;
+    margin: 6px 0;
+  }
+
+  option {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    background: none;
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: rgb(119 226 192 / 0.14);
+    outline: 0;
+  }
+
+  option:checked {
+    font-weight: 550;
+    color: var(--mint);
+  }
+
+  option::checkmark {
+    order: 1;
+    margin-left: auto;
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 2px;
@@ -284,6 +348,33 @@ button:disabled {
 
 .input:hover {
   border-color: var(--teal);
+}
+
+input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background: rgb(5 9 11 / 0.7);
+  border: 1px solid var(--line-strong);
+  cursor: pointer;
+}
+
+input[type="checkbox"]:hover {
+  border-color: var(--teal);
+}
+
+input[type="checkbox"]:checked {
+  background: var(--brand) border-box;
+  border-color: transparent;
+}
+
+input[type="checkbox"]:checked::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: #03130f;
+  clip-path: polygon(20% 48%, 11% 58%, 40% 86%, 90% 26%, 80% 17%, 39% 67%);
 }
 
 .input::placeholder {

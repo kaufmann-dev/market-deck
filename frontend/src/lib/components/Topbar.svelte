@@ -51,7 +51,7 @@
       <span>{auth.sessionLabel}</span>
       <ChevronDown class="icon" aria-hidden="true" />
     </button>
-    <div id="account-menu" popover>
+    <div id="account-menu" class="popup" popover>
       <p>
         <b>{auth.sessionLabel}</b>
         {auth.isAdmin ? "Can edit lists and settings" : "Can look at everything, but not edit"}
@@ -121,6 +121,7 @@
   .currency {
     position: relative;
     padding: 0;
+    anchor-name: --currency;
   }
 
   .currency span {
@@ -129,20 +130,23 @@
     color: var(--muted);
   }
 
-  /* The select covers the label up to its right edge, so the whole control opens it. */
   .currency select {
     height: 34px;
-    margin-left: -88px;
-    padding: 0 34px 0 88px;
-    appearance: none;
-    background: none;
-    border: 0;
+    padding: 0 34px 0 0;
     outline: 0;
-    cursor: pointer;
   }
 
-  .currency option {
-    background: var(--panel-raised);
+  /* The select covers the label up to its right edge, so the whole control opens it.
+   * Browsers with their own list would indent it by the same width. */
+  @supports (appearance: base-select) {
+    .currency select {
+      margin-left: -76px;
+      padding-left: 76px;
+    }
+
+    .currency select::picker(select) {
+      position-anchor: --currency;
+    }
   }
 
   .currency:focus-within {
@@ -171,12 +175,8 @@
     inset: auto;
     width: 250px;
     margin: 6px 0;
-    padding: 6px;
     position-anchor: --account;
     position-area: bottom span-left;
-    color: var(--ink);
-    background: var(--panel-raised);
-    border: 1px solid var(--line-strong);
   }
 
   #account-menu p {

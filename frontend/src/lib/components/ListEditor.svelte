@@ -6,6 +6,7 @@
   import { listPath, router } from "../stores/router.svelte";
   import ConfirmButton from "./ConfirmButton.svelte";
   import Dialog from "./Dialog.svelte";
+  import SuggestInput from "./SuggestInput.svelte";
 
   /** Without a slug, the dialog creates a new list. */
   let { slug, onclose }: { slug?: string; onclose: () => void } = $props();
@@ -14,6 +15,8 @@
   const list = $derived(slug ? deck.lists[slug] : undefined);
   const base = $derived(`/api/lists/${encodeURIComponent(slug ?? "")}`);
   const categories = $derived([...new Set(Object.values(deck.lists).map((other) => other.category))]);
+
+  const tags = $derived(list?.tags.map(({ tag }) => tag) ?? []);
 
   // The form starts from the stored values and is saved as a whole.
   // svelte-ignore state_referenced_locally
@@ -141,13 +144,15 @@
       Short name, for the navigation
       <input class="input" bind:value={form.short_name} required />
     </label>
-    <label class="field">
-      Category
-      <input class="input" bind:value={form.category} list="{id}-categories" placeholder="Other" />
-      <datalist id="{id}-categories">
-        {#each categories as category (category)}<option value={category}></option>{/each}
-      </datalist>
-    </label>
+    <div class="field">
+      <label for="{id}-category">Category</label>
+      <SuggestInput
+        id="{id}-category"
+        bind:value={form.category}
+        suggestions={categories}
+        placeholder="Other"
+      />
+    </div>
     <label class="field wide">
       Description
       <textarea class="input" rows="2" bind:value={form.description}></textarea>
@@ -172,14 +177,11 @@
             autocomplete="off"
           />
         </label>
-        <label class="field">
-          Tag for it
-          <input class="input" bind:value={newTag} list="{id}-tags" placeholder="None" />
-        </label>
+        <div class="field">
+          <label for="{id}-tag">Tag for it</label>
+          <SuggestInput id="{id}-tag" bind:value={newTag} suggestions={tags} placeholder="None" />
+        </div>
       </div>
-      <datalist id="{id}-tags">
-        {#each list.tags as { tag } (tag)}<option value={tag}></option>{/each}
-      </datalist>
       {#if searched}
         <ul class="found">
           {#each quotes as quote (quote.symbol)}
@@ -212,10 +214,9 @@
               aria-label="Name of {item.ticker}"
               onchange={(event) => saveTicker(item, "name", event.currentTarget)}
             />
-            <input
-              class="input"
+            <SuggestInput
               value={item.tag}
-              list="{id}-tags"
+              suggestions={tags}
               placeholder="No tag"
               aria-label="Tag of {item.ticker}"
               onchange={(event) => saveTicker(item, "tag", event.currentTarget)}
@@ -294,7 +295,7 @@
     color: var(--muted);
   }
 
-  .field .input {
+  .field :global(.input) {
     font-size: 14px;
     color: var(--ink);
   }
@@ -317,12 +318,6 @@
     display: flex;
     align-items: center;
     gap: 10px;
-  }
-
-  .check input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--teal);
   }
 
   form .button {
@@ -406,7 +401,8 @@
       border-bottom: 1px solid var(--line);
     }
 
-    .tickers li:not(.tag-row) .input {
+    .tickers li:not(.tag-row) .input,
+    .tickers li:not(.tag-row) > :global(div) {
       grid-column: 1 / -1;
     }
 
