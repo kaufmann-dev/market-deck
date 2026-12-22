@@ -217,12 +217,14 @@ def _normalize_quote(item: dict) -> dict:
 
 def _normalize_news(item: dict) -> dict:
     resolutions = (item.get("thumbnail") or {}).get("resolutions") or []
+    # The first one is the original photo, which can be over ten megabytes.
+    smallest = min(resolutions, key=lambda size: size.get("width") or 0, default={})
     return {
         "title": item.get("title") or "",
         "publisher": item.get("publisher") or "",
         "link": item.get("link") or "",
         "publishedAt": _int_value(item.get("providerPublishTime")),
-        "thumbnail": resolutions[0].get("url") if resolutions else None,
+        "thumbnail": smallest.get("url"),
     }
 
 

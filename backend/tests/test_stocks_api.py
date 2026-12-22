@@ -125,7 +125,12 @@ def search_payload():
                 "publisher": "Wire",
                 "link": "https://example.com/apple",
                 "providerPublishTime": 1780000000,
-                "thumbnail": {"resolutions": [{"url": "https://example.com/thumb.jpg"}]},
+                "thumbnail": {
+                    "resolutions": [
+                        {"url": "https://example.com/original.jpg", "width": 7762},
+                        {"url": "https://example.com/thumb.jpg", "width": 140},
+                    ]
+                },
             }
         ],
     }
