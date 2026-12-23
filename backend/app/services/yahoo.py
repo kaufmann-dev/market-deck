@@ -1,7 +1,7 @@
 """Yahoo Finance chart/search/summary fetching.
 
-Fetches daily adjusted closes directly from the chart endpoint in parallel;
-docs/bugs/slow-global-ticker-loading.md explains why not through yfinance.
+Fetches daily adjusted closes directly from the chart endpoint in parallel,
+not through yfinance, which took about six times as long for a full list.
 """
 import logging
 import math
