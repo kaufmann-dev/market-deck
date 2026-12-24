@@ -118,7 +118,7 @@ needs hovering before it says anything, does not belong here, however good it lo
 
 ## Colors
 
-- **Brand:** the logo gradient from `{colors.primary}` to `{colors.secondary}` fills the one
+- **Brand:** the gradient from `{colors.primary}` to `{colors.secondary}` fills the one
   selected or primary control in a group. It never fills surfaces.
 - **Surfaces:** blue-green near-black. A faint teal wash at the top and in the lower left
   corner keeps `{colors.background}` from looking flat.
